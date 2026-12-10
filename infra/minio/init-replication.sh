@@ -23,15 +23,20 @@ for site in site-a site-b; do
   mc anonymous set none "$site/$BUCKET"
 done
 
-if mc replicate ls "site-a/$BUCKET" --json 2>/dev/null | grep -q '"Destination"'; then
-  echo "Replication rule already exists."
-else
-  echo "Adding replication rule site-a/$BUCKET -> site-b/$BUCKET ..."
-  mc replicate add "site-a/$BUCKET" \
-    --remote-bucket "http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio-b:9000/${BUCKET}" \
-    --replicate "delete,delete-marker,existing-objects" \
-    --priority 1
-fi
+# The pgsty/mc image has no grep/sed/awk, so match the JSON with a shell `case` pattern.
+existing_rules="$(mc replicate ls "site-a/$BUCKET" --json 2>/dev/null || true)"
+case "$existing_rules" in
+  *'"Destination"'*)
+    echo "Replication rule already exists."
+    ;;
+  *)
+    echo "Adding replication rule site-a/$BUCKET -> site-b/$BUCKET ..."
+    mc replicate add "site-a/$BUCKET" \
+      --remote-bucket "http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio-b:9000/${BUCKET}" \
+      --replicate "delete,delete-marker,existing-objects" \
+      --priority 1
+    ;;
+esac
 
 # Smoke test: write a marker to site A and wait until it shows up on site B.
 echo "replication check $(date -u +%FT%TZ)" | mc pipe "site-a/$BUCKET/_health/replication-check.txt"

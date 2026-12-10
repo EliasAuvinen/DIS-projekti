@@ -11,17 +11,17 @@
 const replicaSetName = process.env.MONGO_REPLICA_SET || 'rs0';
 const databaseName = process.env.MONGO_DB || 'nordflix';
 
-/** Returns the replica-set status, or null if the set has not been initiated yet. */
-function replicaSetStatus() {
-  try {
-    return rs.status();
-  } catch (error) {
-    if (error.codeName === 'NotYetInitialized') return null;
-    throw error;
-  }
+/**
+ * Tells whether the replica set has been initiated on the node we are connected to.
+ * Uses `hello` (never throws) instead of `rs.status()`: when mongosh runs a script file,
+ * the NotYetInitialized error of `rs.status()` escapes a try/catch, so the first run crashed.
+ * @returns true if the node already has a replica-set config (hello reports a setName)
+ */
+function isReplicaSetInitiated() {
+  return Boolean(db.hello().setName);
 }
 
-if (replicaSetStatus() === null) {
+if (!isReplicaSetInitiated()) {
   print(`Initiating replica set ${replicaSetName} ...`);
   rs.initiate({
     _id: replicaSetName,
