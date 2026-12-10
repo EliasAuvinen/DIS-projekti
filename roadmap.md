@@ -5,7 +5,7 @@ it comes first in each milestone. Tick items (`[x]`) as they land and fill in th
 
 Status: `[ ]` not started · `[~]` written and unit-tested, not yet run against the real databases (needs Docker) · `[x]` done and verified.
 "(mock API)" = UI clicked through in the browser against the in-memory mock (`npm run dev:mock`), not yet against the real backend.
-F4.2 is `[~]`: the mock has no video file, so the real `<video>` element (seek to resume, URL refresh after expiry) is only typechecked; the progress logic behind it is unit-tested.
+F4.2 tested with the real backend 10.12.2026. Refreshing the video link after it expires mid-film is not tested yet.
 
 Legend: **Must** = needed for the graded scenarios · **Should** = strengthens the grade · **Stretch** = only if time is left.
 
@@ -30,14 +30,14 @@ Legend: **Must** = needed for the graded scenarios · **Should** = strengthens t
 
 | ID | Feature | Priority | Owner | Status |
 |---|---|---|---|---|
-| B0.1 | `docker-compose.yml` skeleton, network, named volumes, `.env.example` | Must | | [~] |
-| B0.2 | PostgreSQL shard **FI**: primary + synchronous standby (official image, `pg_basebackup` script, `synchronous_standby_names`) | Must | | [~] |
-| B0.3 | PostgreSQL shard **SE**: same as B0.2 | Must | | [~] |
-| B0.4 | PostgreSQL schema on both shards: `accounts`, `profiles` (+ max-3 trigger), `plans`, `subscriptions` (`version` column), `payment_methods`, `invoices`, `subscription_events`, `watchlist` | Must | | [~] |
-| B0.5 | MongoDB 3-node replica set `rs0` + init script; `titles` collection with indexes (text on title/actors/description, `availability.country`, `genres`) | Must | | [~] |
-| B0.6 | Cassandra 2 nodes (capped heap), keyspace RF 2, tables `watch_history_by_profile_month`, `progress_by_profile` | Must | | [~] |
-| B0.7 | MinIO `minio-a` + `minio-b`, bucket `media`, replication a → b (sample clips + artwork are uploaded by the seed, B1.7) | Must | | [~] |
-| B0.8 | Keycloak realm JSON: realm `nordflix`, client `nordflix-web` (public, PKCE), roles, user-profile attribute `country`, `country` token mapper + `nordflix-api` audience, 10 demo users with fixed ids | Must | | [~] |
+| B0.1 | `docker-compose.yml` skeleton, network, named volumes, `.env.example` | Must | | [x] |
+| B0.2 | PostgreSQL shard **FI**: primary + synchronous standby (official image, `pg_basebackup` script, `synchronous_standby_names`) | Must | | [x] |
+| B0.3 | PostgreSQL shard **SE**: same as B0.2 | Must | | [x] |
+| B0.4 | PostgreSQL schema on both shards: `accounts`, `profiles` (+ max-3 trigger), `plans`, `subscriptions` (`version` column), `payment_methods`, `invoices`, `subscription_events`, `watchlist` | Must | | [x] |
+| B0.5 | MongoDB 3-node replica set `rs0` + init script; `titles` collection with indexes (text on title/actors/description, `availability.country`, `genres`) | Must | | [x] |
+| B0.6 | Cassandra 2 nodes (capped heap), keyspace RF 2, tables `watch_history_by_profile_month`, `progress_by_profile` | Must | | [x] |
+| B0.7 | MinIO `minio-a` + `minio-b`, bucket `media`, replication a → b (sample clips + artwork are uploaded by the seed, B1.7) | Must | | [x] |
+| B0.8 | Keycloak realm JSON: realm `nordflix`, client `nordflix-web` (public, PKCE), roles, user-profile attribute `country`, `country` token mapper + `nordflix-api` audience, 10 demo users with fixed ids | Must | | [x] |
 | B0.9 | Healthchecks + start order (Cassandra nodes one after another, Mongo init after all nodes) | Should | | [~] |
 
 ### M1 – API skeleton and data
@@ -138,7 +138,7 @@ Legend: **Must** = needed for the graded scenarios · **Should** = strengthens t
 | F3.4 | **Demo feature:** country switcher (FI/SE/NO/DK/IS) labelled "Demo", hidden when demo features are off | Must | | [x] (mock API) |
 | F3.5 | Movies / Series pages (same component, filtered) | Should | | [x] (mock API) |
 | F4.1 | Title page: metadata, Resume button, + My list, season dropdown, episode list with progress | Must | | [x] (mock API) |
-| F4.2 | HTML5 player using the presigned URL, seeks to resume position | Must | | [~] |
+| F4.2 | HTML5 player using the presigned URL, seeks to resume position | Must | | [x] |
 | F4.3 | Progress reporting every 10 s, on pause and on page close | Must | | [x] (mock API) |
 | F4.4 | My list page | Should | | [x] (mock API) |
 | F4.5 | Friendly messages for "not available in your country" / "subscription inactive" | Should | | [x] (mock API) |
