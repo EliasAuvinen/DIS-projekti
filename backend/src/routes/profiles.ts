@@ -14,6 +14,7 @@ import { findOrProvisionAccount } from '../services/accounts.js';
 import {
   AVATARS, createProfile, deleteProfile, LANGUAGES, listProfiles, MAX_PROFILES, updateProfile,
 } from '../services/profiles.js';
+import { forgetProfile } from '../services/profileContext.js';
 import type { DeleteProfileResponse, ProfilesResponse } from '../types/api.js';
 
 export const profilesRouter = Router();
@@ -50,7 +51,9 @@ profilesRouter.patch('/profiles/:id', requireRole('account_owner'), async (req, 
   const { id } = idParam.parse(req.params);
   const changes = updateSchema.parse(req.body);
   const { account } = await findOrProvisionAccount(user);
-  res.json(await updateProfile(user, account.id, id, changes));
+  const updated = await updateProfile(user, account.id, id, changes);
+  forgetProfile(id); // e.g. the kids flag changes what this profile may watch
+  res.json(updated);
 });
 
 profilesRouter.delete('/profiles/:id', requireRole('account_owner'), async (req, res) => {
@@ -58,5 +61,6 @@ profilesRouter.delete('/profiles/:id', requireRole('account_owner'), async (req,
   const { id } = idParam.parse(req.params);
   const { account } = await findOrProvisionAccount(user);
   const result: DeleteProfileResponse = { deleted: true, ...(await deleteProfile(user, account.id, id)) };
+  forgetProfile(id);
   res.json(result);
 });

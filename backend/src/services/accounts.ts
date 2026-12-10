@@ -15,6 +15,8 @@ export interface AccountRow extends Record<string, unknown> {
   full_name: string;
   country: string;
   region: string;
+  /** GDPR consent: may watch history be stored? (Progress for "Resume" is always kept.) */
+  consent_watch_history: boolean;
 }
 
 /**
@@ -27,7 +29,7 @@ export async function findOrProvisionAccount(user: AuthUser): Promise<{ account:
   const shard = getShard(user.region);
 
   const existing = await shard.read<AccountRow>(
-    'SELECT id, email, full_name, country, region FROM accounts WHERE keycloak_user_id = $1',
+    'SELECT id, email, full_name, country, region, consent_watch_history FROM accounts WHERE keycloak_user_id = $1',
     [user.keycloakId],
   );
   if (existing[0]) return { account: existing[0], createdNow: false };
@@ -37,7 +39,7 @@ export async function findOrProvisionAccount(user: AuthUser): Promise<{ account:
     const linked = await client.query<AccountRow>(
       `UPDATE accounts SET keycloak_user_id = $1
         WHERE lower(email) = lower($2) AND keycloak_user_id IS NULL
-        RETURNING id, email, full_name, country, region`,
+        RETURNING id, email, full_name, country, region, consent_watch_history`,
       [user.keycloakId, user.email],
     );
     if (linked.rows[0]) return { account: linked.rows[0], createdNow: false };
@@ -46,13 +48,13 @@ export async function findOrProvisionAccount(user: AuthUser): Promise<{ account:
       `INSERT INTO accounts (keycloak_user_id, email, full_name, country, region)
        VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT DO NOTHING
-       RETURNING id, email, full_name, country, region`,
+       RETURNING id, email, full_name, country, region, consent_watch_history`,
       [user.keycloakId, user.email, user.fullName, user.country, user.region],
     );
     if (!inserted.rows[0]) {
       // Another request created it at the same moment.
       const again = await client.query<AccountRow>(
-        'SELECT id, email, full_name, country, region FROM accounts WHERE keycloak_user_id = $1',
+        'SELECT id, email, full_name, country, region, consent_watch_history FROM accounts WHERE keycloak_user_id = $1',
         [user.keycloakId],
       );
       return { account: again.rows[0]!, createdNow: false };

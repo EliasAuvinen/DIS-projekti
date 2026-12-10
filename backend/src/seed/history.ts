@@ -13,6 +13,7 @@ import type { TitleDocument } from '../types/catalogue.js';
 import type { AccountSeed } from './accounts.js';
 import { isAvailable } from './catalogue.js';
 import { DAY_MS, type Random } from './random.js';
+import { monthKey } from '../services/months.js';
 
 export interface HistoryRow {
   profileId: string;
@@ -65,10 +66,7 @@ function playablesOf(title: TitleDocument): Playable[] {
   );
 }
 
-/** "2026-11" for a date (UTC). */
-export function monthKey(date: Date): string {
-  return date.toISOString().slice(0, 7);
-}
+export { monthKey };
 
 /**
  * Builds a list where each title appears 1-6 times depending on its popularity in `country`,

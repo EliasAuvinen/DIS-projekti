@@ -4,7 +4,7 @@
  * per browser in localStorage, which is a per-device convenience, not shared state.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, setDemoCountry } from '../api/client';
+import { api, setDemoCountry, setProfileId as setApiProfileId } from '../api/client';
 import type { Country, MeResponse, ProfileDto } from '../api/types';
 
 const PROFILE_KEY = 'nordflix.profileId';
@@ -77,6 +77,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // A remembered profile that no longer exists (deleted on another device) is forgotten.
   const profile = me?.profiles.find((candidate) => candidate.id === profileId) ?? null;
+  // Per-profile API calls send this profile in X-Profile-Id.
+  setApiProfileId(profile?.id ?? null);
 
   const value = useMemo<Session>(() => ({
     me, loading, error, refresh, profile, selectProfile,

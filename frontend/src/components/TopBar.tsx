@@ -66,6 +66,14 @@ export function TopBar() {
               <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); navigate('/profiles'); }}>
                 Manage profiles
               </button>
+              {profile && (
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); navigate('/history'); }}>
+                  Viewing history
+                </button>
+              )}
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); navigate('/account'); }}>
+                Account
+              </button>
               <button type="button" role="menuitem" onClick={logout}>Sign out</button>
             </div>
           )}

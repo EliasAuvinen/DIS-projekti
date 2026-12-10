@@ -87,6 +87,35 @@ describe('API without database', () => {
     expect(response.status).toBe(400);
   });
 
+  it('per-profile endpoints need an X-Profile-Id header', async () => {
+    const response = await fetch(`${baseUrl}/api/catalogue`, { headers: { Authorization: 'Bearer owner-token' } });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: 'PROFILE_REQUIRED' } });
+  });
+
+  it('staff cannot use the customer catalogue', async () => {
+    const response = await fetch(`${baseUrl}/api/catalogue/rows`, { headers: { Authorization: 'Bearer staff-token' } });
+    expect(response.status).toBe(403);
+  });
+
+  it('validates search parameters, title ids and progress reports before any database access', async () => {
+    const headers = { Authorization: 'Bearer owner-token', 'Content-Type': 'application/json' };
+    expect((await fetch(`${baseUrl}/api/catalogue?type=podcast`, { headers })).status).toBe(400);
+    expect((await fetch(`${baseUrl}/api/titles/../../etc`, { headers })).status).toBe(404);
+    expect((await fetch(`${baseUrl}/api/titles/t-1`, { headers })).status).toBe(400);
+    const wrongEpisode = await fetch(`${baseUrl}/api/playback/progress`, {
+      method: 'PUT', headers,
+      body: JSON.stringify({ titleId: 't-000001', episodeId: 't-000002-s1e1', positionSec: 10, durationSec: 2700 }),
+    });
+    expect(wrongEpisode.status).toBe(400);
+    const tooLong = await fetch(`${baseUrl}/api/playback/progress`, {
+      method: 'PUT', headers,
+      body: JSON.stringify({ titleId: 't-000001', episodeId: '', positionSec: 10, durationSec: 999_999 }),
+    });
+    expect(tooLong.status).toBe(400);
+    expect((await fetch(`${baseUrl}/api/history?month=2026-13`, { headers })).status).toBe(400);
+  });
+
   it('unknown routes are 404 JSON', async () => {
     const response = await fetch(`${baseUrl}/nothing-here`);
     expect(response.status).toBe(404);

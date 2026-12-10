@@ -5,6 +5,7 @@ it comes first in each milestone. Tick items (`[x]`) as they land and fill in th
 
 Status: `[ ]` not started · `[~]` written and unit-tested, not yet run against the real databases (needs Docker) · `[x]` done and verified.
 "(mock API)" = UI clicked through in the browser against the in-memory mock (`npm run dev:mock`), not yet against the real backend.
+F4.2 is `[~]`: the mock has no video file, so the real `<video>` element (seek to resume, URL refresh after expiry) is only typechecked; the progress logic behind it is unit-tested.
 
 Legend: **Must** = needed for the graded scenarios · **Should** = strengthens the grade · **Stretch** = only if time is left.
 
@@ -67,14 +68,14 @@ Legend: **Must** = needed for the graded scenarios · **Should** = strengthens t
 
 | ID | Feature | Priority | Owner | Status |
 |---|---|---|---|---|
-| B3.1 | `GET /api/catalogue` search + filters, licensed-in-country-today filter, result count | Must | | [ ] |
-| B3.2 | `GET /api/catalogue/rows`: Continue watching (Cassandra + Mongo), Popular in country | Must | | [ ] |
-| B3.3 | `GET /api/titles/:id` with seasons, episodes and per-episode progress | Must | | [ ] |
-| B3.4 | Entitlement service (active subscription + licence) | Must | | [ ] |
-| B3.5 | `POST /api/playback/:id/start` → presigned URL (10 min) + resume position | Must | | [ ] |
-| B3.6 | `PUT /api/playback/progress` → upsert progress + append history (consistency ONE) | Must | | [ ] |
-| B3.7 | `GET /api/history?month=` reads a single partition | Should | | [ ] |
-| B3.8 | Watch list API (`/api/watchlist`) | Should | | [ ] |
+| B3.1 | `GET /api/catalogue` search + filters, licensed-in-country-today filter, result count | Must | | [~] |
+| B3.2 | `GET /api/catalogue/rows`: Continue watching (Cassandra + Mongo), Popular in country | Must | | [~] |
+| B3.3 | `GET /api/titles/:id` with seasons, episodes and per-episode progress | Must | | [~] |
+| B3.4 | Entitlement service (active subscription + licence) | Must | | [~] |
+| B3.5 | `POST /api/playback/:id/start` → presigned URL (10 min) + resume position | Must | | [~] |
+| B3.6 | `PUT /api/playback/progress` → upsert progress + append history (consistency ONE) | Must | | [~] |
+| B3.7 | `GET /api/history?month=` reads a single partition | Should | | [~] |
+| B3.8 | Watch list API (`GET /api/watchlist`, `PUT`/`DELETE /api/watchlist/:titleId`) | Should | | [~] |
 
 ### M4 – Subscription and billing (Fig 5)
 
@@ -131,16 +132,16 @@ Legend: **Must** = needed for the graded scenarios · **Should** = strengthens t
 
 | ID | Feature | Priority | Owner | Status |
 |---|---|---|---|---|
-| F3.1 | Search box + results with "N titles available in <country>" | Must | | [ ] |
-| F3.2 | Filter chips: All / Movies / Series / Genre / Year / Audio language | Must | | [ ] |
-| F3.3 | Rows: Continue watching (progress bars), Popular in <country> | Must | | [ ] |
-| F3.4 | **Demo feature:** country switcher (FI/SE/NO/DK/IS) labelled "Demo", hidden when demo features are off | Must | | [ ] |
-| F3.5 | Movies / Series pages (same component, filtered) | Should | | [ ] |
-| F4.1 | Title page: metadata, Resume button, + My list, season dropdown, episode list with progress | Must | | [ ] |
-| F4.2 | HTML5 player using the presigned URL, seeks to resume position | Must | | [ ] |
-| F4.3 | Progress reporting every 10 s, on pause and on page close | Must | | [ ] |
-| F4.4 | My list page | Should | | [ ] |
-| F4.5 | Friendly messages for "not available in your country" / "subscription inactive" | Should | | [ ] |
+| F3.1 | Search box + results with "N titles available in <country>" | Must | | [x] (mock API) |
+| F3.2 | Filter chips: All / Movies / Series / Genre / Year / Audio language | Must | | [x] (mock API) |
+| F3.3 | Rows: Continue watching (progress bars), Popular in <country> | Must | | [x] (mock API) |
+| F3.4 | **Demo feature:** country switcher (FI/SE/NO/DK/IS) labelled "Demo", hidden when demo features are off | Must | | [x] (mock API) |
+| F3.5 | Movies / Series pages (same component, filtered) | Should | | [x] (mock API) |
+| F4.1 | Title page: metadata, Resume button, + My list, season dropdown, episode list with progress | Must | | [x] (mock API) |
+| F4.2 | HTML5 player using the presigned URL, seeks to resume position | Must | | [~] |
+| F4.3 | Progress reporting every 10 s, on pause and on page close | Must | | [x] (mock API) |
+| F4.4 | My list page | Should | | [x] (mock API) |
+| F4.5 | Friendly messages for "not available in your country" / "subscription inactive" | Should | | [x] (mock API) |
 
 ### M4 – Subscription (Fig 5)
 

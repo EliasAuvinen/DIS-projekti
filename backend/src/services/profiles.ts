@@ -10,7 +10,10 @@ import type { AuthUser } from '../auth/keycloak.js';
 import { cql } from '../db/cassandra.js';
 import { getShard } from '../db/postgres.js';
 import { HttpError } from '../errors.js';
+import { monthsBetween } from './months.js';
 import type { ProfileDto } from '../types/api.js';
+
+export { monthsBetween };
 
 export const MAX_PROFILES = 3;
 export const LANGUAGES = ['fi', 'sv', 'en', 'no', 'da', 'is'] as const;
@@ -148,22 +151,6 @@ export async function updateProfile(user: AuthUser, accountId: string, profileId
     if (error instanceof HttpError) throw error;
     translateDatabaseError(error);
   }
-}
-
-/**
- * Lists the "YYYY-MM" month keys from `from` up to and including `to` (history partition keys).
- * @param from - first month
- * @param to - last month
- */
-export function monthsBetween(from: Date, to: Date): string[] {
-  const months: string[] = [];
-  const cursor = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), 1));
-  const end = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), 1));
-  while (cursor <= end) {
-    months.push(cursor.toISOString().slice(0, 7));
-    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
-  }
-  return months;
 }
 
 /**

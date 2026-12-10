@@ -1,12 +1,17 @@
 /**
  * Routes and page frame. Until a profile is chosen, every route leads to "Who's watching?" (Fig 2).
+ * Home/Movies/Series = Fig 3, /title/:id = Fig 4.
  */
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { logout } from './auth/keycloak';
 import { ServedByBadge } from './components/ServedByBadge';
 import { TopBar } from './components/TopBar';
-import { ComingSoon, HomePage } from './pages/HomePage';
+import { AccountPage } from './pages/AccountPage';
+import { BrowsePage } from './pages/BrowsePage';
+import { HistoryPage } from './pages/HistoryPage';
+import { MyListPage } from './pages/MyListPage';
 import { ProfilesPage } from './pages/ProfilesPage';
+import { TitlePage } from './pages/TitlePage';
 import { useSession } from './state/session';
 
 /** Renders the app for a signed-in user. */
@@ -38,10 +43,13 @@ export function App() {
         ) : (
           <Routes>
             <Route path="/profiles" element={<ProfilesPage />} />
-            <Route path="/" element={<HomePage />} />
-            <Route path="/movies" element={<ComingSoon title="Movies" milestone="M3" />} />
-            <Route path="/series" element={<ComingSoon title="Series" milestone="M3" />} />
-            <Route path="/my-list" element={<ComingSoon title="My list" milestone="M3" />} />
+            <Route path="/" element={<BrowsePage />} />
+            <Route path="/movies" element={<BrowsePage key="movies" fixedType="movie" />} />
+            <Route path="/series" element={<BrowsePage key="series" fixedType="series" />} />
+            <Route path="/title/:id" element={<TitlePage />} />
+            <Route path="/my-list" element={<MyListPage />} />
+            <Route path="/history" element={<HistoryPage />} />
+            <Route path="/account" element={<AccountPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         )}

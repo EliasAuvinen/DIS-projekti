@@ -100,16 +100,26 @@ RF, MinIO object counts and replication rule, and the claims of a real Keycloak 
 | `db/mongo.ts` | Connects to replica set `rs0`, `readPreference: nearest`, `w: majority` | → `titles` collection |
 | `db/cassandra.ts` | Connects to both nodes, consistency `ONE` | → prepared queries |
 | `db/minio.ts` | Creates presigned GET URLs (10 min) against the public MinIO URL; falls back to `minio-b` | object key → URL |
-| `services/entitlement.ts` | "May this profile watch this title here?" = active subscription (PostgreSQL) **and** licensed in country now (MongoDB) | profile, title, country → yes/no + reason |
+| `services/licensing.ts` | Licensing filter (one rule for search, rows, title page, playback) and the **entitlement check**: "may this profile watch this title here?" = active subscription (PostgreSQL) **and** licensed in country now (MongoDB) **and** age rating ≤ 7 on kids profiles | profile, title, country → null or reason |
+| `services/progress.ts` | Reads `progress_by_profile` (one partition) and decides the **resume point** (unfinished item → its position; finished episode → next episode) and the **Continue watching** row | progress rows + title → resume point |
+| `services/catalogue.ts` | MongoDB search (text index, prefix fallback, chips), Popular row, title page assembly, presigned artwork | query → cards / title details |
+| `services/playback.ts` | Playback start (entitlement → presigned video URL + resume), progress save (Cassandra upsert + history append), one-month history | profile, title → URL / saved |
+| `services/watchlist.ts` | My list in PostgreSQL on the account's shard | profile, title → list |
+| `services/profileContext.ts` | Checks the `X-Profile-Id` header against the signed-in account (cached 30 s, cleared on profile edit/delete) | request → account + profile |
 | `services/mockPayment.ts` | Stand-in for the payment provider: creates fake customer ids, "charges" plans, returns invoice data | plan, account → invoice |
 | `seed/` | Generates mock data for all stores (see section 5) | → filled databases |
 | `requestContext.ts` | Collects which nodes served the request (AsyncLocalStorage) for the `X-Served-By` header | node names → header |
 | `config.ts` | Reads and validates all settings from the environment | env → typed config |
 
 Built in M1: `auth/`, all `db/` modules, `services/accounts.ts`, `requestContext.ts`, `config.ts`, `seed/`,
-and the endpoints `GET /api/health` and `GET /api/me`. `entitlement.ts` and `mockPayment.ts` come with M3/M4.
+and the endpoints `GET /api/health` and `GET /api/me`. M2 added `services/profiles.ts`; M3 added licensing, progress,
+catalogue, playback, watchlist and profileContext. `mockPayment.ts` comes with M4.
 
-### 3.2 API endpoints *(`/api/health`, `/api/me` and `/api/profiles` built, others planned)*
+### 3.2 API endpoints *(everything up to `/api/history` and `/api/watchlist` built; subscription and cluster planned)*
+
+Per-profile endpoints (catalogue, titles, playback, history, watch list) need the header **`X-Profile-Id`**:
+the backend checks it belongs to the signed-in account (400 `PROFILE_REQUIRED` / 404 otherwise). Kids profiles
+only see titles rated 7 or lower.
 
 | Method & path | Scenario | Databases | Notes |
 |---|---|---|---|
@@ -119,13 +129,13 @@ and the endpoints `GET /api/health` and `GET /api/me`. `entitlement.ts` and `moc
 | `POST /api/profiles` | Fig 2 | PostgreSQL | Account owner only. Max 3 per account, enforced by the DB trigger (row lock, safe for parallel requests); the API turns it into **409 `PROFILE_LIMIT`**. Duplicate name → 409 `PROFILE_NAME_TAKEN` |
 | `PATCH /api/profiles/:id` | Fig 2 | PostgreSQL | Account owner only. Name, display language, subtitle language (or `null` = off), avatar, kids flag; only sent fields change. Another account's profile → 404 |
 | `DELETE /api/profiles/:id` | Fig 2 | PostgreSQL + Cassandra | Account owner only. Deletes the row in a transaction (watch list goes with it via `ON DELETE CASCADE`), refuses the last profile (409 `LAST_PROFILE`), then deletes `progress_by_profile` and every `watch_history_by_profile_month` partition since the profile was created (GDPR). If Cassandra is down the profile is still deleted and the response says `viewingDataDeleted: false` |
-| `GET /api/catalogue?q=&type=&genre=&year=&lang=` | Fig 3 | MongoDB | Only titles licensed in the current country today |
+| `GET /api/catalogue?q=&type=&genre=&year=&lang=&limit=&offset=` | Fig 3 | MongoDB | Only titles licensed in the current country today. Text index (title weighs most, then actors); if it finds nothing (partial word like "Tenn") a prefix match on title/actors is used. Returns `total`, `availableInCountry` ("N titles available in …") and the chip values |
 | `GET /api/catalogue/rows` | Fig 3 | MongoDB + Cassandra | "Continue watching" (Cassandra progress joined with Mongo titles) and "Popular in <country>" |
-| `GET /api/titles/:id` | Fig 4 | MongoDB + Cassandra | Title, seasons/episodes, per-episode progress |
-| `POST /api/playback/:titleId/start` | Fig 4 | PostgreSQL + MongoDB + MinIO | Entitlement check, then presigned video URL + resume position |
-| `PUT /api/playback/progress` | Fig 4 | Cassandra | Sent by the player every 10 s and on pause; upserts progress, appends history |
+| `GET /api/titles/:id` | Fig 4 | MongoDB + Cassandra + PostgreSQL | Title, seasons/episodes with per-episode progress, resume point, licence in the current country (incl. "coming" date), whether it is on My list |
+| `POST /api/playback/:titleId/start` | Fig 4 | PostgreSQL + MongoDB + Cassandra + MinIO | Entitlement check, then presigned video URL (10 min) + resume position. Refusals: 403 `SUBSCRIPTION_INACTIVE`, **451** `NOT_AVAILABLE_IN_COUNTRY`, 403 `KIDS_RESTRICTED`. Body `{ episodeId?, fromStart? }` |
+| `PUT /api/playback/progress` | Fig 4 | Cassandra | Sent by the player every 10 s, on pause/seek/end and on page close (`fetch` keepalive); upserts progress (completed = within 60 s of the end), appends history only if the account consented (`consent_watch_history`) |
 | `GET /api/history?month=2026-11` | Fig 4 | Cassandra | Reads exactly one partition `(profile, month)` |
-| `GET/POST/DELETE /api/watchlist` | Fig 3–4 | PostgreSQL | "My list" |
+| `GET /api/watchlist`, `PUT`/`DELETE /api/watchlist/:titleId` | Fig 3–4 | PostgreSQL + MongoDB | "My list" (idempotent add/remove); titles no longer licensed stay on the list, flagged |
 | `GET /api/subscription` | Fig 5 | PostgreSQL | Plan, status, next payment, payment method, invoices |
 | `POST /api/subscription/change` | Fig 5 | PostgreSQL | Transaction + optimistic lock (`version`); returns 409 on a concurrent change |
 | `POST /api/subscription/cancel` | Fig 5 | PostgreSQL | Cancels at period end |
@@ -158,8 +168,9 @@ country, and the profile menu.
 | 4.1 Login | Fig 1 | Redirect to Keycloak sign-in / "Create account" (picks country) | Keycloak, `GET /api/me` |
 | 4.2 Who's watching | Fig 2 | Pick a profile; Edit opens side panel (name, display language, subtitles, Save, Delete); "+ Add profile" disabled at 3/3 | profiles API |
 | 4.3 Browse / search | Fig 3 | Search box, filter chips (All, Movies, Series, Genre, Year, Audio language), rows: results, Continue watching (with progress bars), Popular in <country>. The "N titles available in <country>" count reflects licensing | catalogue API |
-| 4.4 Title & player | Fig 4 | Video player, Resume E3 (20:24), + My list, episode list with progress bars, season dropdown | titles, playback, watchlist APIs |
-| 4.5 My list | – | Titles saved by this profile | watchlist API |
+| 4.4 Title & player | Fig 4 | Video player, Resume E3 (20:24), Start over, + My list, episode list with progress bars, season dropdown, "Not available in <country>" notice. The player seeks to the resume point, reports progress, continues with the next episode, and fetches a new URL if the 10-minute link expires mid-film | titles, playback, watchlist APIs |
+| 4.5 My list | – | Titles saved by this profile; ones not licensed in the current country are greyed out | watchlist API |
+| 4.5b Viewing history | – | Month picker; each month is one Cassandra partition, and the page says which | history API |
 | 4.6 Account → Subscription | Fig 5 | Plan cards Basic/Standard/Premium, current plan, payment method (mock), Save changes, Cancel subscription, billing history table | subscription API |
 | 4.7 Cluster status | demo feature | Live table of every container: role (primary/standby/secondary), up/down, replication lag, rows per shard | `GET /api/cluster` |
 | 4.8 Country switcher | **demo feature** | Dropdown in the top bar, labelled "Demo", to pretend to be in FI/SE/NO/DK/IS. Shows that the catalogue and playback rights change per country | sends `X-Demo-Country` header |
@@ -234,6 +245,7 @@ How it is generated:
 | Real payment provider and email service | Mock payment module, no email | No third-party accounts needed |
 | Recommendations from watch history | "Popular in <country>" from seeded popularity scores | Out of scope |
 | Current country detected from the user's location | Token's `country`, overridable with the **demo** country switcher | Lets the video show licensing per country |
+| Kids profiles not detailed | Kids profiles only see titles with age rating ≤ 7 (search, rows, title page, playback) | Simple, visible rule |
 | Watch list storage not specified | Stored in PostgreSQL (`watchlist` table on the regional shard) | Decision made for the prototype; small personal data, fits with profiles |
 | MinIO | Community fork `pgsty/minio` (same code and S3 API) | Official MinIO images are no longer published |
 | All data encrypted, authenticated access everywhere | MongoDB and Cassandra run without passwords and TLS, reachable only inside Docker / `127.0.0.1`; PostgreSQL, MinIO, Keycloak use passwords | Keeps the replica-set and ring setup simple |

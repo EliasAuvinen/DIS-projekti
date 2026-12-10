@@ -65,8 +65,10 @@ backend/                  Node 22 + TypeScript 7 + Express 5; Dockerfile targets
   src/requestContext.ts   AsyncLocalStorage; recordServedBy(node) -> X-Served-By header
   src/db/                 postgres.ts (shard router), mongo.ts, cassandra.ts, minio.ts (presign + failover)
   src/auth/               keycloak.ts (JWKS verification, claims -> AuthUser), middleware.ts (requireAuth, requireRole)
-  src/routes/             health, me, profiles (later: catalogue, playback, watchlist, subscription, cluster)
-  src/services/           accounts.ts (first-login provisioning), profiles.ts (CRUD, max 3, GDPR delete); later entitlement, mock payment
+  src/routes/             health, me, profiles, catalogue (+ titles), playback (+ history), watchlist (later: subscription, cluster)
+  src/services/           accounts, profiles (CRUD, max 3, GDPR delete), profileContext (X-Profile-Id check),
+                          licensing (licence filter + entitlement), progress (resume / Continue watching rules),
+                          catalogue, playback, watchlist, months; later mock payment
   src/types/              api.ts (API contracts shared with the frontend), catalogue.ts (Mongo document shape)
   src/seed/               mock-data generators (pure, unit-tested) + index.ts that writes them to every store
   src/**/*.test.ts        Vitest tests, excluded from the build
@@ -75,7 +77,8 @@ frontend/                 React 19 + Vite + TypeScript; dev server :5173 proxies
   src/api/                client.ts (typed fetch, token, X-Demo-Country), types.ts (COPY of backend api.ts),
                           mock.ts (in-memory API for `npm run dev:mock`, development only)
   src/state/session.tsx   /api/me, selected profile, demo country
-  src/pages/              pages map 1:1 to wireframe figures (ProfilesPage = Fig 2)
+  src/pages/              pages map 1:1 to wireframe figures (ProfilesPage = Fig 2, BrowsePage = Fig 3, TitlePage = Fig 4)
+  src/player/             ProgressReporter (when to save progress; unit-tested)
 scripts/                  check-cluster.sh (replication/partitioning checks), later demo scripts
 REFERENCES.md             third-party code / assets / videos used, with links and licences
 ```
@@ -112,6 +115,7 @@ npm install
 npm run dev                             # http://localhost:5173 (needs Keycloak + backend)
 npm run dev:mock                        # UI only, in-memory mock API, no Docker/Keycloak (development)
 npm run build                           # typecheck + production build to dist/
+npm test                                # Vitest (player progress logic)
 npm run sync-types                      # copy backend/src/types/api.ts -> src/api/types.ts after API changes
 ```
 
