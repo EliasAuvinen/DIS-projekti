@@ -50,7 +50,7 @@ const row = (titleId: string, episodeId: string, positionSec: number, minutesAgo
 });
 
 const activeSubscription: SubscriptionSummaryDto = {
-  planId: 'standard', planName: 'Standard', status: 'active', currentPeriodEnd: day(20).toISOString(), cancelAtPeriodEnd: false,
+  version: 1, planId: 'standard', planName: 'Standard', status: 'active', currentPeriodEnd: day(20).toISOString(), cancelAtPeriodEnd: false,
 };
 
 describe('licensing', () => {

@@ -1,15 +1,9 @@
-/**
- * Title page and playback — scenario "Title page and playback" (Fig 4).
- * Reads MongoDB (title, licence), Cassandra (per-episode progress) and PostgreSQL (My list);
- * "Play" asks the backend for an entitlement check and a presigned MinIO URL, and the player
- * writes progress back to Cassandra, so another browser continues at the same point.
- */
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { PlaybackStartResponse, TitleDetailsDto } from '../api/types';
 import { Player } from '../components/Player';
-import { errorMessage, formatClock, percentWatched } from '../format';
+import { errorMessage, formatClock, formatLength, percentWatched } from '../format';
 import { useAsync } from '../hooks/useAsync';
 import { COUNTRY_NAMES, LANGUAGE_NAMES } from '../languages';
 import { useSession } from '../state/session';
@@ -24,13 +18,13 @@ export function TitlePage() {
   const [busy, setBusy] = useState(false);
   const [season, setSeason] = useState<number | null>(null);
 
-  /** Starts (or restarts) playback; the backend decides whether this profile may watch. */
   const play = async (options: { episodeId?: string; fromStart?: boolean; resumeAt?: number } = {}) => {
     setBusy(true);
     setPlayError(null);
     try {
       const session = await api.startPlayback(id, { episodeId: options.episodeId, fromStart: options.fromStart });
-      setPlaying(options.resumeAt !== undefined ? { ...session, positionSec: Math.floor(options.resumeAt) } : session);
+      if (options.resumeAt !== undefined) session.positionSec = Math.floor(options.resumeAt);
+      setPlaying(session);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
       setPlayError(errorMessage(error));
@@ -55,11 +49,21 @@ export function TitlePage() {
   const title = details.data;
   if (!title) return <div className="page"><p className="muted">Loading…</p></div>;
 
-  const seasonShown = season ?? (title.resume?.episodeId ? Number(/-s(\d+)e/.exec(title.resume.episodeId)?.[1] ?? 1) : title.seasons[0]?.season ?? 1);
-  const episodes = title.seasons.find((s) => s.season === seasonShown)?.episodes ?? [];
   const resume = title.resume;
+  const resumeSeason = title.seasons.find(s => s.episodes.some(ep => ep.episodeId === resume?.episodeId));
+  const seasonShown = season ?? resumeSeason?.season ?? title.seasons[0]?.season;
+  const episodes = title.seasons.find(s => s.season === seasonShown)?.episodes ?? [];
   const licensed = title.licence.licensedNow;
   const countryName = COUNTRY_NAMES[title.licence.country];
+  const canResume = resume && resume.positionSec > 0;
+  let playLabel = canResume ? 'Resume' : 'Play';
+  if (resume?.label) playLabel += ' ' + resume.label;
+  if (canResume) playLabel += ` (${formatClock(resume.positionSec)})`;
+
+  function closePlayer() {
+    setPlaying(null);
+    details.reload();
+  }
 
   return (
     <div className="page wide title-page">
@@ -67,8 +71,11 @@ export function TitlePage() {
         <Player
           key={`${playing.episodeId}|${playing.videoUrl}`}
           session={playing}
-          onClose={() => { setPlaying(null); details.reload(); }}
-          onEnded={(next) => { if (next) void play({ episodeId: next }); else { setPlaying(null); details.reload(); } }}
+          onClose={closePlayer}
+          onEnded={(next) => {
+            if (next) void play({ episodeId: next });
+            else closePlayer();
+          }}
           onUrlExpired={(position) => void play({ episodeId: playing.episodeId, resumeAt: position })}
         />
       ) : (
@@ -77,7 +84,7 @@ export function TitlePage() {
             <h1>{title.title}</h1>
             <p className="meta">
               {title.year} · {title.ageRating}+ · {title.genres.join(', ')} ·{' '}
-              {title.type === 'movie' ? `${title.durationMin} min` : `${title.seasonCount} season${title.seasonCount === 1 ? '' : 's'}`}
+              {formatLength(title)}
             </p>
             <p>{title.description}</p>
 
@@ -90,11 +97,9 @@ export function TitlePage() {
 
             <div className="panel-actions start">
               <button type="button" className="button primary" disabled={busy || !licensed} onClick={() => void play()}>
-                ▶ {resume && resume.positionSec > 0
-                  ? `Resume ${resume.label ? `${resume.label} ` : ''}(${formatClock(resume.positionSec)})`
-                  : resume?.label ? `Play ${resume.label}` : 'Play'}
+                ▶ {playLabel}
               </button>
-              {resume && resume.positionSec > 0 && (
+              {canResume && (
                 <button type="button" className="button" disabled={busy || !licensed} onClick={() => void play({ episodeId: resume.episodeId || undefined, fromStart: true })}>
                   Start over
                 </button>
@@ -125,11 +130,14 @@ export function TitlePage() {
           <ol className="episode-list">
             {episodes.map((episode) => {
               const current = playing?.episodeId === episode.episodeId;
+              const numberedTitle = episode.title === `Episode ${episode.episode}`
+                ? episode.title
+                : `${episode.episode}. ${episode.title}`;
               return (
                 <li key={episode.episodeId} className={current ? 'current' : ''}>
                   <button type="button" className="episode-play" disabled={busy || !licensed} onClick={() => void play({ episodeId: episode.episodeId })} aria-label={`Play episode ${episode.episode}`}>▶</button>
                   <div className="episode-text">
-                    <strong>{episode.episode}. {episode.title}</strong>
+                    <strong>{numberedTitle}</strong>
                     <span className="muted">{episode.durationMin} min{episode.progress?.completed ? ' · watched' : ''}</span>
                     {episode.progress && (
                       <span className="progress"><span style={{ width: `${episode.progress.completed ? 100 : percentWatched(episode.progress.positionSec, episode.progress.durationSec)}%` }} /></span>
@@ -147,8 +155,10 @@ export function TitlePage() {
         <dt>Director</dt><dd>{title.directors.join(', ') || '–'}</dd>
         <dt>Audio</dt><dd>{title.audioLanguages.map((code) => LANGUAGE_NAMES[code] ?? code).join(', ')}</dd>
         <dt>Subtitles</dt><dd>{title.subtitleLanguages.map((code) => LANGUAGE_NAMES[code] ?? code).join(', ')}</dd>
-        <dt>Licence</dt>
-        <dd>{countryName}: {licensed ? `available${title.licence.until ? ` until ${new Date(title.licence.until).toLocaleDateString()}` : ''}` : 'not available now'}</dd>
+        {licensed && title.licence.until && <>
+          <dt>Available until</dt>
+          <dd>{new Date(title.licence.until).toLocaleDateString()}</dd>
+        </>}
       </dl>
     </div>
   );

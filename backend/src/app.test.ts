@@ -116,6 +116,39 @@ describe('API without database', () => {
     expect((await fetch(`${baseUrl}/api/history?month=2026-13`, { headers })).status).toBe(400);
   });
 
+  it('only account owners can view billing or change a plan', async () => {
+    const headers = { Authorization: 'Bearer staff-token' };
+    expect((await fetch(baseUrl + '/api/subscription', { headers })).status).toBe(403);
+    expect((await fetch(baseUrl + '/api/subscription/change', { headers, method: 'POST' })).status).toBe(403);
+  });
+
+  it('requires a valid plan and version and refuses full card details', async () => {
+    const headers = { Authorization: 'Bearer owner-token', 'Content-Type': 'application/json' };
+    for (const body of [{ planId: 'premium' }, { planId: 'none', version: 1 }]) {
+      const result = await fetch(baseUrl + '/api/subscription/change', {
+        headers, method: 'POST', body: JSON.stringify(body),
+      });
+      expect(result.status).toBe(400);
+    }
+    const card = await fetch(baseUrl + '/api/subscription/payment-method', {
+      headers, method: 'PUT', body: JSON.stringify({ brand: 'Visa', last4: '4242', number: 'test' }),
+    });
+    expect(card.status).toBe(400);
+  });
+
+  it('cluster status needs login and is hidden when demo features are disabled', async () => {
+    expect((await fetch(baseUrl + '/api/cluster')).status).toBe(401);
+    const server = createApp({ demoFeatures: false, verifyToken: async () => staffUser }).listen(0);
+    await new Promise((resolve) => server.once('listening', resolve));
+    try {
+      const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+      const response = await fetch(url + '/api/cluster', { headers: { Authorization: 'Bearer staff-token' } });
+      expect(response.status).toBe(404);
+    } finally {
+      server.close();
+    }
+  });
+
   it('unknown routes are 404 JSON', async () => {
     const response = await fetch(`${baseUrl}/nothing-here`);
     expect(response.status).toBe(404);

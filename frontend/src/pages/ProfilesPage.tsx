@@ -1,13 +1,9 @@
-/**
- * "Who's watching?" — scenario "Profile selection and management" (Fig 2).
- * Reads and modifies data in PostgreSQL (profiles on the account's regional shard) through
- * /api/profiles: select a profile, create one (max 3), edit name/languages/avatar, delete.
- */
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, ApiRequestError } from '../api/client';
+import { api } from '../api/client';
 import type { ProfileDto, ProfileInputDto } from '../api/types';
 import { Avatar } from '../components/Avatar';
+import { errorMessage } from '../format';
 import { AVATARS, LANGUAGE_CODES, LANGUAGE_NAMES } from '../languages';
 import { useSession } from '../state/session';
 
@@ -53,6 +49,7 @@ export function ProfilesPage() {
                 type="button"
                 className="profile-add"
                 disabled={limitReached}
+                aria-label="Add profile"
                 onClick={() => setPanel({ mode: 'create' })}
                 aria-describedby="profile-limit"
               >
@@ -111,7 +108,7 @@ function ProfilePanel({ state, canDelete, onClose, onSaved }: ProfilePanelProps)
       await action();
       await onSaved();
     } catch (caught) {
-      setError(caught instanceof ApiRequestError ? caught.message : 'Something went wrong. Please try again.');
+      setError(errorMessage(caught));
     } finally {
       setBusy(false);
     }

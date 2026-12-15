@@ -114,7 +114,7 @@ services:
     volumes:
       - pg-fi-primary-data:/var/lib/postgresql/data
       - ./infra/postgres/initdb:/docker-entrypoint-initdb.d:ro
-    ports: ["${BIND_ADDR}:5432:5432"]
+    ports: ["${BIND_ADDR}:${PG_FI_PORT:-5432}:5432"]
 
   pg-fi-standby:
     <<: *postgres-standby
@@ -162,7 +162,7 @@ services:
     <<: *mongo
     container_name: mongo-1
     volumes: [mongo-1-data:/data/db]
-    ports: ["${BIND_ADDR}:27017:27017"]
+    ports: ["${BIND_ADDR}:${MONGO_PORT:-27017}:27017"]
 
   mongo-2:
     <<: *mongo
@@ -305,6 +305,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
       MINIO_BUCKET: ${MINIO_BUCKET}
+      PRESIGNED_URL_TTL_SECONDS: ${PRESIGNED_URL_TTL_SECONDS:-600}
       MINIO_A_URL: http://minio-a:9000
       MINIO_B_URL: http://minio-b:9000
       # What the browser can reach; presigned URLs are signed for these hosts.

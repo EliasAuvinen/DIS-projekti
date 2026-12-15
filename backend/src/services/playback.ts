@@ -1,11 +1,3 @@
-/**
- * Playback — scenario "Title page and playback" (Fig 4).
- *
- * Start (Part 1, 3.3): subscription from PostgreSQL (account's shard) -> title and licence from
- * MongoDB -> resume position from Cassandra -> presigned, expiring MinIO URL (minio-b if minio-a is down).
- * Progress: upsert in `progress_by_profile` and append to `watch_history_by_profile_month`
- * (consistency ONE: availability over consistency, last write wins).
- */
 import { cql } from '../db/cassandra.js';
 import { presignedGetUrl } from '../db/minio.js';
 import { titlesCollection } from '../db/mongo.js';
@@ -59,12 +51,14 @@ export async function startPlayback(
   const saved = progress.find((row) => row.episodeId === item.episodeId);
   const positionSec = request.fromStart || !saved || saved.completed ? 0 : Math.min(saved.positionSec, item.durationSec);
   const signed = await presignedGetUrl(item.videoKey, item.videoBucket);
+  let label = item.label;
+  if (label && !/^Episode \d+$/.test(item.title)) label += ` · ${item.title}`;
 
   return {
     titleId: title._id,
     title: title.title,
     episodeId: item.episodeId,
-    label: item.label ? `${item.label} · ${item.title}` : '',
+    label,
     videoUrl: signed.url,
     expiresAt: signed.expiresAt.toISOString(),
     servedBy: signed.site,

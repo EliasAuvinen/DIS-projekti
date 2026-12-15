@@ -194,7 +194,8 @@ export function generateAccounts(random: Random, region: Region, count: number, 
 
     // Billing: one invoice per month since the account was created; the plan sometimes changes.
     const billingDay = new Date(createdAt);
-    const monthsBilled = Math.max(1, Math.floor((now.getTime() - createdAt.getTime()) / (30.44 * DAY_MS)) + 1);
+    let monthsBilled = 1;
+    while (addMonths(billingDay, monthsBilled) <= now) monthsBilled++;
     const status = random.weighted({ active: 88, past_due: 4, cancelled: 8 });
     const plans: PlanId[] = [];
     let plan = random.weighted<PlanId>({ basic: 30, standard: 50, premium: 20 });

@@ -30,7 +30,10 @@ let connected: Promise<MongoClient> | null = null;
  * @returns the `nordflix` database handle
  */
 export async function catalogueDb(): Promise<Db> {
-  connected ??= client.connect();
+  connected ??= client.connect().catch((error) => {
+    connected = null;
+    throw error;
+  });
   return (await connected).db(config.MONGO_DB);
 }
 

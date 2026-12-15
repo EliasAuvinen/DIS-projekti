@@ -33,7 +33,7 @@ memory=10GB
 
 If drive C: is running out of space, Docker's data can be moved to another drive in Docker Desktop under Settings > Resources > Advanced > Disk image location.
 
-The stack uses ports on 127.0.0.1 (the list is in README.md). If PostgreSQL, MongoDB or some web server is already installed on the computer, it can block ports 5432, 27017 or 8080. Stop those services while running Nordflix.
+The stack uses ports on 127.0.0.1 (the list is in README.md). If PostgreSQL, MongoDB or some web server is already installed on the computer, it can block ports 5432, 27017 or 8080. Use `PG_FI_PORT=55432` and `MONGO_PORT=37017` in `.env` if ports 5432 and 27017 are busy. The backend in Docker still uses the original internal ports.
 
 Clone the repository and start the stack:
 
@@ -80,13 +80,13 @@ npm run dev
 
 Open http://localhost:5173 and log in, for example as anna.virtanen@example.com with the fake password `Nordflix123!`.
 
-To work on the UI without Docker, `npm run dev:mock` runs the app against a mock API with Anna's data. Nothing is saved, and it should not be used in the video.
+To work on the UI without Docker, `npm run dev:mock` runs the app against a mock API with Anna's data. Mock billing uses local storage for the two-tab conflict demo. Use the real stack for the recording.
 
 Other local addresses:
 
 - http://localhost:4000/api/health - backend health check
 - http://localhost:4000/api/me - signed-in user (needs a token)
-- http://localhost:4000/api/cluster - cluster status (not done yet)
+- http://localhost:5173/cluster - open directly after signing in to see live database checks. The API at `/api/cluster` needs a token and `DEMO_FEATURES=true`.
 - http://localhost:8080 - Keycloak, admin login in .env, realm nordflix
 - http://localhost:9001 and http://localhost:9011 - MinIO consoles of minio-a and minio-b
 
@@ -188,7 +188,7 @@ docker start mongo-1 cassandra-2 minio-a
 
 ## Troubleshooting
 
-"ports are not available" or "access a socket in a way forbidden": another program uses the port, often a locally installed PostgreSQL (5432), MongoDB (27017) or web server (8080). On Windows, `Get-NetTCPConnection -LocalPort <port> -State Listen` shows which program it is. Stop its service (for example postgresql-x64-17 or MongoDB) and run `docker compose up -d` again.
+"ports are not available" or "access a socket in a way forbidden": another program uses the port, often a locally installed PostgreSQL (5432), MongoDB (27017) or web server (8080). On Windows, `Get-NetTCPConnection -LocalPort <port> -State Listen` shows which program it is. Change the host port in `.env` and run `docker compose up -d` again.
 
 An init container shows Exited (1): read `docker compose logs <name>`, fix the problem and run `docker compose up -d` again. The init scripts are safe to run again.
 

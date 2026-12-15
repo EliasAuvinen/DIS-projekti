@@ -1,11 +1,4 @@
-/**
- * Watch list API ("My list", Fig 3-4).
- * Databases: PostgreSQL (`watchlist` on the account's regional shard), MongoDB (title details).
- *
- *   GET    /api/watchlist            saved titles of the watching profile
- *   PUT    /api/watchlist/:titleId   add (idempotent)  -> 204
- *   DELETE /api/watchlist/:titleId   remove (idempotent) -> 204
- */
+/** Join each profile’s saved PostgreSQL list with MongoDB title details. */
 import { Router } from 'express';
 import { requireRole } from '../auth/middleware.js';
 import { requireProfile } from '../services/profileContext.js';

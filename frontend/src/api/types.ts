@@ -47,11 +47,49 @@ export interface DeleteProfileResponse {
 }
 
 export interface SubscriptionSummaryDto {
+  version: number;
   planId: string;
   planName: string;
   status: 'active' | 'past_due' | 'cancelled' | 'expired';
   currentPeriodEnd: string;
   cancelAtPeriodEnd: boolean;
+}
+
+export type Plan = {
+  id: string;
+  name: string;
+  priceCents: number;
+  maxStreams: number;
+  quality: string;
+};
+
+export type PaymentMethod = {
+  brand: string;
+  last4: string;
+};
+
+export interface SubscriptionResponse {
+  subscription: SubscriptionSummaryDto | null;
+  plans: Plan[];
+  paymentMethod: PaymentMethod | null;
+  invoices: {
+    id: string;
+    issuedAt: string;
+    plan: string;
+    amountCents: number;
+    status: string;
+  }[];
+}
+
+export interface ClusterNode {
+  name: string;
+  up: boolean;
+  detail: string;
+}
+
+export interface ClusterResponse {
+  checkedAt: string;
+  nodes: ClusterNode[];
 }
 
 /** GET /api/me */
@@ -72,8 +110,6 @@ export interface MeResponse {
   subscription: SubscriptionSummaryDto | null;
   demoFeatures: boolean;
 }
-
-// ---------------------------------------------------------------- M3: browse, titles, playback
 
 /**
  * Per-profile endpoints (rows, titles, playback, history, watch list) need the profile that is

@@ -1,10 +1,4 @@
-/**
- * Playback progress (Cassandra `progress_by_profile`) and the rules built on it:
- * where "Resume" starts and what appears in "Continue watching" (Fig 3, Fig 4).
- *
- * The rules are pure functions over a title document and that profile's progress rows, so they
- * are unit-tested without a database. Reading the rows is a single-partition query (profile_id).
- */
+/** One Cassandra partition per profile supplies Resume and Continue watching. */
 import { cql } from '../db/cassandra.js';
 import type { ResumePointDto } from '../types/api.js';
 import type { TitleDocument } from '../types/catalogue.js';

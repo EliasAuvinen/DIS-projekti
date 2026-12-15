@@ -1,11 +1,6 @@
-/**
- * GET /api/me — who am I? (Login, Fig 1)
- * Databases: PostgreSQL (account, profiles, subscription on the user's regional shard).
- * On the first call after registration the account is provisioned on the right shard.
- */
+/** Load the account from its regional PostgreSQL shard, creating it on first login. */
 import { Router } from 'express';
 import { currentUser } from '../auth/middleware.js';
-import { config } from '../config.js';
 import { HttpError } from '../errors.js';
 import { findOrProvisionAccount, subscriptionSummary } from '../services/accounts.js';
 import { listProfiles } from '../services/profiles.js';
@@ -38,7 +33,7 @@ meRouter.get('/me', async (req, res) => {
     catalogueCountry: req.country ?? user.country,
     profiles,
     subscription,
-    demoFeatures: config.DEMO_FEATURES,
+    demoFeatures: req.app.locals.demoFeatures,
   };
   res.json(body);
 });

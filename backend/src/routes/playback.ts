@@ -1,12 +1,4 @@
-/**
- * Playback API — scenario "Title page and playback" (Fig 4).
- * Databases: PostgreSQL (subscription, profile check), MongoDB (title, licence), Cassandra
- * (progress + history, consistency ONE), MinIO (presigned video URL, failover to minio-b).
- *
- *   POST /api/playback/:titleId/start   entitlement check -> presigned URL + resume position
- *   PUT  /api/playback/progress         player position every 10 s / on pause / on close
- *   GET  /api/history?month=YYYY-MM     one Cassandra partition (profile, month)
- */
+/** Check access in PostgreSQL and MongoDB, stream from MinIO and save progress in Cassandra. */
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireRole } from '../auth/middleware.js';

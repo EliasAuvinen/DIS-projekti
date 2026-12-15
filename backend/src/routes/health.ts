@@ -1,6 +1,6 @@
 /**
  * GET /api/health — liveness probe for Docker and the proxy. No authentication, touches no database.
- * (Per-node database health comes with GET /api/cluster in milestone M5.)
+ * See GET /api/cluster for individual database nodes.
  */
 import { Router } from 'express';
 

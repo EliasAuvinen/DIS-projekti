@@ -136,7 +136,7 @@ async function main(): Promise<void> {
 
   if (!dryRun) await prepareStores();
 
-  // ---------------------------------------------------------------- generate (in memory)
+  // Generate everything first so a dry run works without any databases.
   const titles = generateCatalogue(random, { movies: movieCount, series: seriesCount, now });
   const demoUsers = await loadDemoUsers(config.DEMO_USERS_FILE);
   const accountsByRegion = new Map<Region, AccountSeed[]>();
@@ -154,12 +154,12 @@ async function main(): Promise<void> {
     return;
   }
 
-  // ---------------------------------------------------------------- MongoDB
+  // MongoDB
   const collection = await titlesCollection();
   await collection.insertMany(titles, { ordered: false });
   log(`MongoDB: inserted ${titles.length} titles (${titles.filter((t) => t.type === 'series').length} series)`);
 
-  // ---------------------------------------------------------------- PostgreSQL, one shard per region
+  // PostgreSQL uses one shard per region.
   const profileRegion = new Map(allAccounts.flatMap((a) => a.profiles.map((p) => [p.id, a.region] as const)));
   for (const region of REGIONS) {
     const accounts = accountsByRegion.get(region)!;
@@ -167,7 +167,7 @@ async function main(): Promise<void> {
     log(`PostgreSQL ${region}: ${accounts.length} accounts, ${accounts.reduce((n, a) => n + a.profiles.length, 0)} profiles, ${accounts.reduce((n, a) => n + a.invoices.length, 0)} invoices`);
   }
 
-  // ---------------------------------------------------------------- Cassandra
+  // Cassandra
   await cqlMany(
     `INSERT INTO watch_history_by_profile_month
        (profile_id, month, watched_at, title_id, episode_id, position_sec, duration_sec, device, country)
@@ -185,7 +185,7 @@ async function main(): Promise<void> {
   );
   log(`Cassandra: inserted ${progress.length} progress rows`);
 
-  // ---------------------------------------------------------------- MinIO
+  // MinIO
   if (skipMedia) {
     log('--skip-media: no videos or artwork uploaded');
   } else {

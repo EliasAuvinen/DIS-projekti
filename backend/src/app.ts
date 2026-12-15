@@ -1,23 +1,21 @@
-/**
- * Builds the Express application: request context (X-Served-By), logging, JSON parsing,
- * public routes, authenticated routes, and JSON error handling.
- */
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type { AuthUser } from './auth/keycloak.js';
 import { createRequireAuth } from './auth/middleware.js';
 import { errorHandler, notFoundHandler } from './errors.js';
+import { clusterStatus } from './services/cluster.js';
 import { requestContextMiddleware } from './requestContext.js';
 import { healthRouter } from './routes/health.js';
 import { meRouter } from './routes/me.js';
 import { catalogueRouter } from './routes/catalogue.js';
 import { playbackRouter } from './routes/playback.js';
 import { profilesRouter } from './routes/profiles.js';
+import { subscriptionRouter } from './routes/subscription.js';
 import { watchlistRouter } from './routes/watchlist.js';
 
 export interface AppOptions {
   /** Verifies a bearer token (createTokenVerifier in production, a stub in tests). */
   verifyToken: (token: string) => Promise<AuthUser>;
-  /** DEMO_FEATURES flag: X-Demo-Country header and X-Served-By header. */
+  /** Enables the country switcher, cluster page and served-by header. */
   demoFeatures: boolean;
 }
 
@@ -39,7 +37,8 @@ function requestLogger(req: Request, res: Response, next: NextFunction): void {
 export function createApp(options: AppOptions): express.Express {
   const app = express();
   app.disable('x-powered-by');
-  app.use(requestContextMiddleware(options.demoFeatures));
+  app.locals.demoFeatures = options.demoFeatures;
+  if (options.demoFeatures) app.use(requestContextMiddleware);
   app.use(requestLogger);
   app.use(express.json({ limit: '100kb' }));
 
@@ -48,7 +47,13 @@ export function createApp(options: AppOptions): express.Express {
 
   // Everything below needs a valid Keycloak token.
   const requireAuth = createRequireAuth(options.verifyToken, options.demoFeatures);
-  app.use('/api', requireAuth, meRouter, profilesRouter, catalogueRouter, playbackRouter, watchlistRouter);
+  app.use('/api', requireAuth, meRouter, profilesRouter, catalogueRouter, playbackRouter, watchlistRouter, subscriptionRouter);
+
+  if (options.demoFeatures) {
+    app.get('/api/cluster', async (_req, res) => {
+      res.set('Cache-Control', 'no-store').json(await clusterStatus());
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);

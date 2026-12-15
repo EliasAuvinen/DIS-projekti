@@ -1,14 +1,4 @@
-/**
- * Catalogue API — scenarios "Browse and search" (Fig 3) and "Title page" (Fig 4).
- * Databases: MongoDB (catalogue, licensing filter), Cassandra (progress), PostgreSQL (watch list,
- * profile check), MinIO (presigned artwork URLs).
- *
- *   GET /api/catalogue?q=&type=&genre=&year=&lang=&limit=&offset=   search + filter chips
- *   GET /api/catalogue/rows                                          Continue watching, Popular in <country>
- *   GET /api/titles/:id                                              title page with episodes and progress
- *
- * The country is the token's home country, or the demo switcher's X-Demo-Country (DEMO_FEATURES).
- */
+/** Browse and search MongoDB titles with Cassandra progress, PostgreSQL lists and MinIO artwork. */
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireRole } from '../auth/middleware.js';

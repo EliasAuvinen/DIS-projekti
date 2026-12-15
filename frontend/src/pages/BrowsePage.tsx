@@ -1,12 +1,7 @@
-/**
- * Browse and search — scenario "Browse and search" (Fig 3); also the Movies and Series pages.
- * Reads MongoDB (catalogue filtered by the country's licences) and Cassandra (Continue watching)
- * through /api/catalogue and /api/catalogue/rows. Search and filters live in the URL, so Back works.
- */
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import type { CatalogueResponse, TitleCardDto, TitleType } from '../api/types';
+import type { ResumePointDto, TitleCardDto, TitleType } from '../api/types';
 import { Row } from '../components/Row';
 import { TitleCard } from '../components/TitleCard';
 import { errorMessage, formatClock, percentWatched } from '../format';
@@ -16,21 +11,27 @@ import { useSession } from '../state/session';
 
 const PAGE_SIZE = 24;
 
-/**
- * @param fixedType - "movie" or "series" on the Movies / Series pages; undefined on Home
- */
+function progressCaption(resume: ResumePointDto) {
+  if (resume.positionSec === 0) return `Next: ${resume.label}`;
+  const remaining = formatClock(resume.durationSec - resume.positionSec) + ' left';
+  return resume.label ? `${resume.label} · ${remaining}` : remaining;
+}
+
+/** Browse the catalogue, keeping filters in the URL so Back restores them. */
 export function BrowsePage({ fixedType }: { fixedType?: TitleType }) {
   const { profile, demoCountry, me } = useSession();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
-  const type = fixedType ?? (params.get('type') as TitleType | null) ?? undefined;
+  const typeParam = params.get('type');
+  const type = fixedType ?? (typeParam === 'movie' || typeParam === 'series' ? typeParam : undefined);
   const genre = params.get('genre') ?? undefined;
   const year = params.get('year') ? Number(params.get('year')) : undefined;
   const lang = params.get('lang') ?? undefined;
   const [searchText, setSearchText] = useState(q);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState(false);
   const [extra, setExtra] = useState<TitleCardDto[]>([]);
 
-  /** Updates one URL parameter (removing it when empty). */
   const setParam = (key: string, value: string | undefined) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -38,13 +39,12 @@ export function BrowsePage({ fixedType }: { fixedType?: TitleType }) {
     setParams(next, { replace: key === 'q' });
   };
 
-  // Debounced search: update the URL 300 ms after typing stops.
+  // Wait until the user pauses typing before searching.
   useEffect(() => {
     if (searchText === q) return;
     const timer = setTimeout(() => setParam('q', searchText.trim() || undefined), 300);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchText]);
+  }, [searchText, params]);
   useEffect(() => setSearchText(q), [q]);
 
   const filtering = Boolean(q || genre || year || lang || (!fixedType && type));
@@ -53,17 +53,28 @@ export function BrowsePage({ fixedType }: { fixedType?: TitleType }) {
 
   const search = useAsync(() => api.searchCatalogue({ q, type, genre, year, lang, limit: PAGE_SIZE }), deps);
   const rows = useAsync(() => (fixedType ? Promise.resolve(null) : api.catalogueRows()), [profile?.id, country, fixedType]);
-  useEffect(() => setExtra([]), deps); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setExtra([]); setMoreError(false); }, deps);
 
-  const result: CatalogueResponse | null = search.data;
-  const items = [...(result?.items ?? []), ...extra];
+  const result = search.data?.country === country ? search.data : null;
+  const items = result ? [...result.items, ...extra] : [];
   const loadMore = async () => {
-    const next = await api.searchCatalogue({ q, type, genre, year, lang, limit: PAGE_SIZE, offset: items.length });
-    setExtra((current) => [...current, ...next.items]);
+    setLoadingMore(true);
+    setMoreError(false);
+    const url = window.location.href;
+    try {
+      const next = await api.searchCatalogue({ q, type, genre, year, lang, limit: PAGE_SIZE, offset: items.length });
+      if (url === window.location.href && next.country === country) setExtra((current) => [...current, ...next.items]);
+    } catch {
+      setMoreError(true);
+    } finally {
+      setLoadingMore(false);
+    }
   };
 
-  const countryName = COUNTRY_NAMES[result?.country ?? country];
-  const heading = fixedType === 'movie' ? 'Movies' : fixedType === 'series' ? 'Series' : null;
+  const countryName = COUNTRY_NAMES[country];
+  const heading = fixedType && (fixedType === 'movie' ? 'Movies' : 'Series');
+  let resultsHeading = heading ? `All ${heading.toLowerCase()}` : 'All titles';
+  if (filtering) resultsHeading = `Results (${result?.total ?? 0})`;
 
   return (
     <div className="page wide">
@@ -105,9 +116,10 @@ export function BrowsePage({ fixedType }: { fixedType?: TitleType }) {
         )}
       </div>
 
-      {search.error && <p className="form-error" role="alert">{errorMessage(search.error)}</p>}
+      {search.error && <p className="form-error" role="alert">{errorMessage(search.error)} <button className="button small" onClick={search.reload}>Retry</button></p>}
 
-      {!filtering && rows.data && (
+      {!filtering && rows.error && <p className="form-error" role="alert">Could not load Continue watching and Popular. <button className="button small" onClick={rows.reload}>Retry</button></p>}
+      {!filtering && rows.data?.country === country && (
         <>
           <Row heading="Continue watching">
             {rows.data.continueWatching.map((entry) => (
@@ -115,20 +127,18 @@ export function BrowsePage({ fixedType }: { fixedType?: TitleType }) {
                 key={entry.title.id}
                 title={entry.title}
                 percent={percentWatched(entry.resume.positionSec, entry.resume.durationSec)}
-                caption={entry.resume.positionSec > 0
-                  ? `${entry.resume.label ? `${entry.resume.label} · ` : ''}${formatClock(entry.resume.durationSec - entry.resume.positionSec)} left`
-                  : `Next: ${entry.resume.label}`}
+                caption={progressCaption(entry.resume)}
               />
             ))}
           </Row>
-          <Row heading={`Popular in ${COUNTRY_NAMES[rows.data.country]}`}>
+          <Row heading={`Popular in ${countryName}`}>
             {rows.data.popular.map((title) => <TitleCard key={title.id} title={title} />)}
           </Row>
         </>
       )}
 
-      <section aria-label="Results">
-        <h2>{filtering ? `Results (${result?.total ?? 0})` : heading ? `All ${heading.toLowerCase()}` : 'All titles'}</h2>
+      {!search.error && <section aria-label="Results">
+        <h2>{resultsHeading}</h2>
         {search.loading && !result ? (
           <p className="muted">Loading…</p>
         ) : items.length === 0 ? (
@@ -136,10 +146,11 @@ export function BrowsePage({ fixedType }: { fixedType?: TitleType }) {
         ) : (
           <div className="grid">{items.map((title) => <TitleCard key={title.id} title={title} />)}</div>
         )}
+        {moreError && <p role="alert">Could not load more titles. Try again.</p>}
         {result && items.length < result.total && (
-          <div className="panel-actions"><button type="button" className="button" onClick={() => void loadMore()}>Show more</button></div>
+          <div className="panel-actions"><button type="button" className="button" disabled={loadingMore || search.loading} onClick={() => void loadMore()}>Show more</button></div>
         )}
-      </section>
+      </section>}
     </div>
   );
 }

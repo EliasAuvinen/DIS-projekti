@@ -1,8 +1,3 @@
-/**
- * "My list" — saved titles per profile (Fig 3-4).
- * Database: PostgreSQL `watchlist` table on the account's regional shard (decision recorded in
- * CLAUDE.md); title details come from MongoDB.
- */
 import { titlesCollection } from '../db/mongo.js';
 import { getShard } from '../db/postgres.js';
 import type { Country } from '../regions.js';

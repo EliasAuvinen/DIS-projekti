@@ -1,14 +1,9 @@
-/**
- * DEVELOPMENT ONLY: in-memory stand-in for the backend, enabled with VITE_MOCK_API=true.
- * Lets the UI be developed and checked without Docker, Keycloak or databases.
- * It imitates the real API's rules (max 3 profiles, unique names, licensing per country, resume
- * point, Continue watching) and error codes, but stores nothing: a page reload starts again from
- * Anna's demo data. Mock playback has no video file (videoUrl is ''). Inactive unless the flag is set.
- */
+/** Local sample data for dev:mock. Only billing survives a refresh. */
 import type { CatalogueQuery } from './client';
 import { ApiRequestError } from './errors';
 import type {
-  CatalogueResponse, CatalogueRowsResponse, Country, DeleteProfileResponse, EpisodeDto, HistoryResponse, MeResponse,
+  CatalogueResponse, CatalogueRowsResponse, ClusterResponse, Country, DeleteProfileResponse, EpisodeDto,
+  HistoryResponse, MeResponse, PaymentMethod, SubscriptionResponse,
   PlaybackStartRequest, PlaybackStartResponse, ProfileDto, ProfileInputDto, ProfilesResponse, ProgressDto,
   ProgressRequest, ProgressResponse, ResumePointDto, TitleCardDto, TitleDetailsDto, WatchlistResponse,
 } from './types';
@@ -30,7 +25,6 @@ function assertUniqueName(name: string, exceptId?: string): void {
   }
 }
 
-// ------------------------------------------------------------------ mock catalogue
 interface MockTitle {
   card: TitleCardDto;
   description: string;
@@ -49,19 +43,70 @@ function card(id: number, title: string, type: 'movie' | 'series', year: number,
   };
 }
 
+const MOCK_ACTORS = ['Aino Mäkelä', 'Einar Gunnarsson'];
+const MOCK_DIRECTORS = ['Antti Vuorela'];
+
 const MOCK_TITLES: MockTitle[] = [
-  { card: card(1, 'Silent Harbour', 'series', 2025, ['Crime', 'Drama'], 16, [6]), description: 'A detective returns to her island hometown.', audio: ['fi', 'en'], countries: ['FI', 'SE'], popularity: 98, seasons: [6] },
-  { card: card(2, 'Match Point Helsinki', 'movie', 2024, ['Sports', 'Drama'], 7), description: 'A junior tennis player chases one last title.', audio: ['fi', 'en'], countries: ['FI', 'SE', 'DK'], popularity: 80 },
-  { card: card(3, 'Tennis Kings of the North', 'series', 2026, ['Sports', 'Documentary'], 0, [8]), description: 'Nordic tennis legends, one match at a time.', audio: ['sv', 'en'], countries: ['FI', 'SE', 'DK'], popularity: 75, seasons: [8] },
-  { card: card(4, 'Northern Lights Express', 'movie', 2023, ['Comedy', 'Family'], 7), description: 'A night train, a lost reindeer and a family holiday.', audio: ['fi', 'sv', 'en'], countries: ['FI', 'SE', 'NO', 'DK', 'IS'], popularity: 92 },
-  { card: card(5, 'Kaamos', 'movie', 2022, ['Thriller'], 16), description: 'Polar night in Lapland hides a secret.', audio: ['fi'], countries: ['FI', 'SE'], popularity: 70 },
-  { card: card(6, 'Geysir', 'series', 2024, ['Drama'], 12, [5]), description: 'A family hotel by the hot springs.', audio: ['is', 'en'], countries: ['IS'], popularity: 60, seasons: [5] },
-  { card: card(7, 'Fjord Patrol', 'series', 2021, ['Action', 'Drama'], 12, [6, 6]), description: 'Coast guard rescues along the fjords.', audio: ['no', 'en'], countries: ['NO', 'DK', 'SE'], popularity: 65, seasons: [6, 6] },
-  { card: card(8, 'Midsummer Mix-up', 'movie', 2020, ['Comedy', 'Romance'], 7), description: 'Two weddings booked at the same summer cottage.', audio: ['sv'], countries: ['SE', 'FI', 'NO'], popularity: 55 },
-  { card: card(9, 'The Last Ferry', 'movie', 2025, ['Drama'], 12), description: 'Strangers stuck on the archipelago ferry.', audio: ['fi', 'sv'], countries: ['FI', 'SE'], popularity: 58 },
-  { card: card(10, 'Forest Friends', 'series', 2019, ['Kids', 'Animation'], 0, [10]), description: 'Forest friends solve small mysteries.', audio: ['fi', 'sv', 'en'], countries: ['FI', 'SE', 'NO', 'DK', 'IS'], popularity: 50, seasons: [10] },
-  { card: card(11, 'Copenhagen Code', 'series', 2023, ['Crime', 'Thriller'], 16, [8]), description: 'A hacker helps the police against her will.', audio: ['da', 'en'], countries: ['DK', 'SE', 'NO'], popularity: 72, seasons: [8] },
-  { card: card(12, 'Ice Road North', 'movie', 2021, ['Action'], 12), description: 'Truckers race the spring thaw.', audio: ['en', 'fi'], countries: ['FI', 'SE', 'NO', 'DK', 'IS'], popularity: 62 },
+  {
+    card: card(1, 'Silent Harbour', 'series', 2025, ['Crime', 'Drama'], 16, [6]),
+    description: 'A detective returns to her island hometown.',
+    audio: ['fi', 'en'], countries: ['FI', 'SE'], popularity: 98, seasons: [6],
+  },
+  {
+    card: card(2, 'Match Point Helsinki', 'movie', 2024, ['Sports', 'Drama'], 7),
+    description: 'A junior tennis player chases one last title.',
+    audio: ['fi', 'en'], countries: ['FI', 'SE', 'DK'], popularity: 80,
+  },
+  {
+    card: card(3, 'Tennis Kings of the North', 'series', 2026, ['Sports', 'Documentary'], 0, [8]),
+    description: 'Nordic tennis legends, one match at a time.',
+    audio: ['sv', 'en'], countries: ['FI', 'SE', 'DK'], popularity: 75, seasons: [8],
+  },
+  {
+    card: card(4, 'Northern Lights Express', 'movie', 2023, ['Comedy', 'Family'], 7),
+    description: 'A night train, a lost reindeer and a family holiday.',
+    audio: ['fi', 'sv', 'en'], countries: ['FI', 'SE', 'NO', 'DK', 'IS'], popularity: 92,
+  },
+  {
+    card: card(5, 'Kaamos', 'movie', 2022, ['Thriller'], 16),
+    description: 'Polar night in Lapland hides a secret.',
+    audio: ['fi'], countries: ['FI', 'SE'], popularity: 70,
+  },
+  {
+    card: card(6, 'Geysir', 'series', 2024, ['Drama'], 12, [5]),
+    description: 'A family hotel by the hot springs.',
+    audio: ['is', 'en'], countries: ['IS'], popularity: 60, seasons: [5],
+  },
+  {
+    card: card(7, 'Fjord Patrol', 'series', 2021, ['Action', 'Drama'], 12, [6, 6]),
+    description: 'Coast guard rescues along the fjords.',
+    audio: ['no', 'en'], countries: ['NO', 'DK', 'SE'], popularity: 65, seasons: [6, 6],
+  },
+  {
+    card: card(8, 'Midsummer Mix-up', 'movie', 2020, ['Comedy', 'Romance'], 7),
+    description: 'Two weddings booked at the same summer cottage.',
+    audio: ['sv'], countries: ['SE', 'FI', 'NO'], popularity: 55,
+  },
+  {
+    card: card(9, 'The Last Ferry', 'movie', 2025, ['Drama'], 12),
+    description: 'Strangers stuck on the archipelago ferry.',
+    audio: ['fi', 'sv'], countries: ['FI', 'SE'], popularity: 58,
+  },
+  {
+    card: card(10, 'Forest Friends', 'series', 2019, ['Kids', 'Animation'], 0, [10]),
+    description: 'Forest friends solve small mysteries.',
+    audio: ['fi', 'sv', 'en'], countries: ['FI', 'SE', 'NO', 'DK', 'IS'], popularity: 50, seasons: [10],
+  },
+  {
+    card: card(11, 'Copenhagen Code', 'series', 2023, ['Crime', 'Thriller'], 16, [8]),
+    description: 'A hacker helps the police against her will.',
+    audio: ['da', 'en'], countries: ['DK', 'SE', 'NO'], popularity: 72, seasons: [8],
+  },
+  {
+    card: card(12, 'Ice Road North', 'movie', 2021, ['Action'], 12),
+    description: 'Truckers race the spring thaw.',
+    audio: ['en', 'fi'], countries: ['FI', 'SE', 'NO', 'DK', 'IS'], popularity: 62,
+  },
 ];
 
 const EPISODE_SEC = 45 * 60;
@@ -143,7 +188,92 @@ function resume(title: MockTitle, profileId: string): ResumePointDto | null {
   return next ? { episodeId: next.episodeId, label: labelOf(next.episodeId), positionSec: 0, durationSec: EPISODE_SEC } : null;
 }
 
+const billingKey = 'nordflix.mockBilling';
+
+function initialBilling(): SubscriptionResponse {
+  const now = new Date();
+  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const standard = { id: 'standard', name: 'Standard', priceCents: 1299, maxStreams: 2, quality: 'Full HD 1080p' };
+  return {
+    plans: [
+      { id: 'basic', name: 'Basic', priceCents: 799, maxStreams: 1, quality: 'HD 720p' },
+      standard,
+      { id: 'premium', name: 'Premium', priceCents: 1799, maxStreams: 4, quality: '4K Ultra HD' },
+    ],
+    subscription: {
+      planId: standard.id, planName: standard.name, status: 'active', version: 1,
+      currentPeriodEnd: nextMonth.toISOString(), cancelAtPeriodEnd: false,
+    },
+    paymentMethod: { brand: 'Visa', last4: '4242' },
+    invoices: [{ id: '1', issuedAt: now.toISOString(), plan: standard.name, amountCents: standard.priceCents, status: 'paid' }],
+  };
+}
+
+// Read again on each change in case the other tab saved a new plan.
+function readBilling(version?: number): SubscriptionResponse {
+  const saved = localStorage.getItem(billingKey);
+  const data: SubscriptionResponse = saved ? JSON.parse(saved) : initialBilling();
+  if (version !== undefined && data.subscription?.version !== version) {
+    throw new ApiRequestError(409, 'SUBSCRIPTION_CHANGED', 'Your subscription was changed on another device.');
+  }
+  return data;
+}
+
+function saveBilling(data: SubscriptionResponse) {
+  localStorage.setItem(billingKey, JSON.stringify(data));
+}
+
 export const mockApi = {
+  async subscription() {
+    return readBilling();
+  },
+  async changePlan(planId: string, version: number) {
+    const data = readBilling(version);
+    const plan = data.plans.find((p) => p.id === planId);
+    if (!plan) throw new ApiRequestError(400, 'INVALID_PLAN', 'Choose a plan.');
+
+    const end = new Date();
+    end.setMonth(end.getMonth() + 1);
+    data.subscription = {
+      planId, planName: plan.name, status: 'active', version: version + 1,
+      currentPeriodEnd: end.toISOString(), cancelAtPeriodEnd: false,
+    };
+    data.invoices.unshift({
+      id: crypto.randomUUID(), issuedAt: new Date().toISOString(),
+      plan: plan.name, amountCents: plan.priceCents, status: 'paid',
+    });
+    saveBilling(data);
+  },
+  async cancelPlan(version: number, cancel: boolean) {
+    const data = readBilling(version);
+    const sub = data.subscription!;
+    sub.cancelAtPeriodEnd = cancel;
+    sub.version++;
+    saveBilling(data);
+  },
+  async changeCard(card: PaymentMethod) {
+    const data = readBilling();
+    data.paymentMethod = card;
+    saveBilling(data);
+  },
+  async cluster(): Promise<ClusterResponse> {
+    return {
+      checkedAt: new Date().toISOString(),
+      nodes: [
+        { name: 'pg-fi-primary', up: true, detail: 'streaming sync · 0 bytes lag · 1,004 accounts' },
+        { name: 'pg-fi-standby', up: true, detail: 'Read-only standby · 1,004 accounts' },
+        { name: 'pg-se-primary', up: true, detail: 'streaming sync · 0 bytes lag · 1,004 accounts' },
+        { name: 'pg-se-standby', up: true, detail: 'Read-only standby · 1,004 accounts' },
+        { name: 'mongo-1', up: true, detail: 'PRIMARY' },
+        { name: 'mongo-2', up: true, detail: 'SECONDARY' },
+        { name: 'mongo-3', up: true, detail: 'SECONDARY' },
+        { name: 'cassandra-1', up: true, detail: 'Cassandra · dc_nordic' },
+        { name: 'cassandra-2', up: true, detail: 'Cassandra · dc_nordic' },
+        { name: 'minio-a', up: true, detail: 'Sample episode present' },
+        { name: 'minio-b', up: true, detail: 'Sample episode present' },
+      ],
+    };
+  },
   async me(): Promise<MeResponse> {
     await delay();
     return {
@@ -151,7 +281,7 @@ export const mockApi = {
       roles: ['account_owner', 'profile_user'],
       catalogueCountry: currentCountry,
       profiles: [...profiles],
-      subscription: { planId: 'standard', planName: 'Standard', status: 'active', currentPeriodEnd: '2027-01-01T00:00:00.000Z', cancelAtPeriodEnd: false },
+      subscription: readBilling().subscription,
       demoFeatures: true,
     };
   },
@@ -195,8 +325,9 @@ export const mockApi = {
     const profile = watching();
     const licensed = MOCK_TITLES.filter((title) => visible(title, profile.isKids));
     const q = query.q?.trim().toLowerCase();
+    const matchesActor = q && MOCK_ACTORS.some((actor) => actor.toLowerCase().includes(q));
     const matches = licensed
-      .filter((title) => !q || title.card.title.toLowerCase().split(/\s+/).some((word) => word.startsWith(q)))
+      .filter((title) => !q || matchesActor || title.card.title.toLowerCase().includes(q))
       .filter((title) => !query.type || title.card.type === query.type)
       .filter((title) => !query.genre || title.card.genres.includes(query.genre))
       .filter((title) => !query.year || title.card.year === query.year)
@@ -247,13 +378,13 @@ export const mockApi = {
       season: index + 1,
       episodes: list.filter((item) => item.season === index + 1).map((item): EpisodeDto => ({
         episodeId: item.episodeId, season: item.season, episode: item.episode, title: `Episode ${item.episode}`,
-        description: 'Mock episode description.', durationMin: 45, progress: rowFor(item.episodeId),
+        description: '', durationMin: 45, progress: rowFor(item.episodeId),
       })),
     }));
     const licensedNow = title.countries.includes(currentCountry);
     return {
       ...title.card,
-      description: title.description, actors: ['Aino Mäkelä', 'Einar Gunnarsson'], directors: ['Antti Vuorela'],
+      description: title.description, actors: MOCK_ACTORS, directors: MOCK_DIRECTORS,
       audioLanguages: title.audio, subtitleLanguages: ['fi', 'sv', 'en'], backdropUrl: null, seasons,
       progress: title.card.type === 'movie' ? rowFor('') : null,
       resume: resume(title, profile.id),
@@ -274,7 +405,7 @@ export const mockApi = {
     const saved = progress.get(`${profile.id}|${titleId}|${episodeId}`);
     return {
       titleId, title: title.card.title, episodeId,
-      label: episodeId ? `${labelOf(episodeId)} · Episode ${list[index]?.episode ?? ''}` : '',
+      label: labelOf(episodeId),
       videoUrl: '', expiresAt: new Date(Date.now() + 600_000).toISOString(), servedBy: 'mock',
       positionSec: body.fromStart || !saved || saved.completed ? 0 : saved.positionSec,
       durationSec: title.card.type === 'movie' ? MOVIE_SEC : EPISODE_SEC,

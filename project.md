@@ -2,8 +2,7 @@
 
 This document describes every part of the Nordflix prototype, which databases it uses, and how to
 show it in the demo video. It follows the Part 1 design
-([DIS project p1 template.md](DIS%20project%20p1%20template.md)). Sections marked *(planned)* are
-not built yet; update them as the code lands.
+([DIS project p1 template.md](DIS%20project%20p1%20template.md)). The demo runs locally. Cloud hosting is optional.
 
 ---
 
@@ -106,16 +105,14 @@ RF, MinIO object counts and replication rule, and the claims of a real Keycloak 
 | `services/playback.ts` | Playback start (entitlement → presigned video URL + resume), progress save (Cassandra upsert + history append), one-month history | profile, title → URL / saved |
 | `services/watchlist.ts` | My list in PostgreSQL on the account's shard | profile, title → list |
 | `services/profileContext.ts` | Checks the `X-Profile-Id` header against the signed-in account (cached 30 s, cleared on profile edit/delete) | request → account + profile |
-| `services/mockPayment.ts` | Stand-in for the payment provider: creates fake customer ids, "charges" plans, returns invoice data | plan, account → invoice |
+| `services/mockPay.ts` | Accepts two test cards and simulates a payment | test card, plan price → payment |
+| `services/subscription.ts` | Changes plans, schedules cancellation and stores invoices on the home shard | account, plan and version → billing records |
+| `services/cluster.ts` | Reads PostgreSQL counts and lag, MongoDB roles and Cassandra peers. Compares the sample episode on the two MinIO sites | demo request → node status |
 | `seed/` | Generates mock data for all stores (see section 5) | → filled databases |
 | `requestContext.ts` | Collects which nodes served the request (AsyncLocalStorage) for the `X-Served-By` header | node names → header |
 | `config.ts` | Reads and validates all settings from the environment | env → typed config |
 
-Built in M1: `auth/`, all `db/` modules, `services/accounts.ts`, `requestContext.ts`, `config.ts`, `seed/`,
-and the endpoints `GET /api/health` and `GET /api/me`. M2 added `services/profiles.ts`; M3 added licensing, progress,
-catalogue, playback, watchlist and profileContext. `mockPayment.ts` comes with M4.
-
-### 3.2 API endpoints *(everything up to `/api/history` and `/api/watchlist` built; subscription and cluster planned)*
+### 3.2 API endpoints
 
 Per-profile endpoints (catalogue, titles, playback, history, watch list) need the header **`X-Profile-Id`**:
 the backend checks it belongs to the signed-in account (400 `PROFILE_REQUIRED` / 404 otherwise). Kids profiles
@@ -145,7 +142,7 @@ only see titles rated 7 or lower.
 ### 3.3 Important flows
 
 **Start playback (Fig 4)**
-1. Read subscription from the account's shard → must be `active`.
+1. Check that the paid period is still open and the subscription is active or in the payment retry period.
 2. Read title from MongoDB → `availability` must contain the current country with `from ≤ today ≤ until`.
 3. Read last progress from Cassandra → resume position.
 4. Presign the MinIO object (expires in 10 min) → return URL + position.
@@ -153,27 +150,31 @@ only see titles rated 7 or lower.
 **Change plan (Fig 5)**
 1. `BEGIN` on the account's primary shard.
 2. `UPDATE subscriptions SET plan_id=…, version=version+1 WHERE account_id=… AND version=<client version>`; 0 rows → `409 Conflict`.
-3. Insert a `subscription_events` row and the new invoice from the mock provider.
+3. Start a new paid month at the selected plan price. Insert a `subscription_events` row and one simulated invoice. A missing card rolls the transaction back.
 4. `COMMIT` waits until the standby confirms (synchronous replication). Deadlocks (`40P01`) are retried up to 3 times.
+
+A new account adds a test card before choosing a first plan with version 0. Cancelling sets
+`cancel_at_period_end`, so playback still works until the end date. **Keep subscription** clears
+the flag without making a new invoice. A plan change starts a fresh month with no prorating.
 
 ---
 
 ## 4. Frontend (React)
 
-Pages map 1:1 to the Part 1 wireframes. A top bar shows Home, Movies, Series, My list, the current
-country, and the profile menu.
+The top bar shows Home, My list, the country selector and the profile menu. Use the Movies and Series
+filters under Search. Open [Cluster status](http://localhost:5173/cluster) separately after signing in.
 
 | Page | Figure | What the user does | Backend calls |
 |---|---|---|---|
 | 4.1 Login | Fig 1 | Redirect to Keycloak sign-in / "Create account" (picks country) | Keycloak, `GET /api/me` |
-| 4.2 Who's watching | Fig 2 | Pick a profile; Edit opens side panel (name, display language, subtitles, Save, Delete); "+ Add profile" disabled at 3/3 | profiles API |
+| 4.2 Who's watching | Fig 2 | Choose “Switch or edit profile” to pick or edit a profile. Add profile is disabled at 3/3. | profiles API |
 | 4.3 Browse / search | Fig 3 | Search box, filter chips (All, Movies, Series, Genre, Year, Audio language), rows: results, Continue watching (with progress bars), Popular in <country>. The "N titles available in <country>" count reflects licensing | catalogue API |
 | 4.4 Title & player | Fig 4 | Video player, Resume E3 (20:24), Start over, + My list, episode list with progress bars, season dropdown, "Not available in <country>" notice. The player seeks to the resume point, reports progress, continues with the next episode, and fetches a new URL if the 10-minute link expires mid-film | titles, playback, watchlist APIs |
 | 4.5 My list | – | Titles saved by this profile; ones not licensed in the current country are greyed out | watchlist API |
-| 4.5b Viewing history | – | Month picker; each month is one Cassandra partition, and the page says which | history API |
+| 4.5b Viewing history | – | Pick a month to see the profile’s viewing history | history API |
 | 4.6 Account → Subscription | Fig 5 | Plan cards Basic/Standard/Premium, current plan, payment method (mock), Save changes, Cancel subscription, billing history table | subscription API |
-| 4.7 Cluster status | demo feature | Live table of every container: role (primary/standby/secondary), up/down, replication lag, rows per shard | `GET /api/cluster` |
-| 4.8 Country switcher | **demo feature** | Dropdown in the top bar, labelled "Demo", to pretend to be in FI/SE/NO/DK/IS. Shows that the catalogue and playback rights change per country | sends `X-Demo-Country` header |
+| 4.7 Cluster status | demo feature | Live table of the 11 database nodes, their roles, availability, replication lag and rows per shard | `GET /api/cluster` |
+| 4.8 Country switcher | **demo feature** | Select Finland, Sweden, Norway, Denmark or Iceland in the top bar to see what’s available there | sends `X-Demo-Country` header |
 
 ### Demo features
 
@@ -183,30 +184,30 @@ on with `DEMO_FEATURES=true` (on by default in the prototype).
 | Feature | Why it exists | How it works | Real service would |
 |---|---|---|---|
 | Country switcher | Show regional licensing without travelling | Frontend sends `X-Demo-Country: NO`; backend uses it instead of the token's `country` only when `DEMO_FEATURES=true` | Detect the current country from the IP address (geo-IP) |
-| Cluster status page | Show partitioning, replication and failover live | `GET /api/cluster` queries every node | Be an internal monitoring tool, not in the customer app |
-| `X-Served-By` header + footer badge | Show which node answered a request | Backend adds the header | Not expose internal node names |
+| Cluster status page | Show partitioning, replication and failover live | `GET /api/cluster` combines driver status and database checks every two seconds | Be an internal monitoring tool, not in the customer app |
+| `X-Served-By` header | Check which node answered a request | Inspect the response headers in browser developer tools | Keep internal node names private |
 
 ---
 
 ## 5. Mock data
 
-Created by `docker compose run --rm seed` (code in `backend/src/seed/`). Numbers from a dry run
+Created by `docker compose run --rm seed` (code in `backend/src/seed/`). Numbers from a dry run on 12 December 2026
 (`npx tsx src/seed/index.ts --dry-run`, default settings):
 
 | Store | Data | Amount |
 |---|---|---|
-| PostgreSQL FI | accounts / profiles / invoices / subscription events | 1,004 / 2,172 / 12,874 / 1,382 |
-| PostgreSQL SE | accounts / profiles / invoices / subscription events | 1,004 / 2,157 / 12,782 / 1,392 |
-| PostgreSQL (both) | plans (reference data, same on every shard); watch-list rows | 3; 17,304 |
+| PostgreSQL FI | accounts / profiles / invoices / subscription events | 1,004 / 2,154 / 12,801 / 1,361 |
+| PostgreSQL SE | accounts / profiles / invoices / subscription events | 1,004 / 2,188 / 12,995 / 1,403 |
+| PostgreSQL (both) | plans (reference data, same on every shard); watch-list rows | 3 and 17,353 |
 | MongoDB | titles: 284 movies + 113 series with 1,847 episodes | 397 |
 | MongoDB licensing | titles available today in FI / SE / NO / DK / IS | 264 / 246 / 152 / 168 / 122 |
-| Cassandra | watch-history rows / progress rows | 150,849 / 137,703 |
+| Cassandra | watch-history rows / progress rows | 152,708 / 139,060 |
 | MinIO | generated sample videos (25, 45, 95 min) + SVG poster and backdrop per title | 3 videos, 794 images |
 | Keycloak | demo users with passwords (the other ~2,000 accounts exist only in PostgreSQL) | 10 |
 
 How it is generated:
 - **Deterministic:** a seeded random generator and seeded `@faker-js/faker` (Finnish names on `pg-fi`,
-  Swedish on `pg-se`), so every run gives the same names, titles and history (only UUIDs differ).
+  Swedish on `pg-se`), with fresh UUIDs. The date affects billing periods and row counts.
 - **Accounts:** 1–3 profiles each, a plan (Basic 30 % / Standard 50 % / Premium 20 %), one invoice per month
   since sign-up, occasional plan changes (with `subscription_events`), 88 % active / 4 % past due / 8 % cancelled,
   8 % without watch-history consent (they get no history, Part 1 5.1).
@@ -262,17 +263,44 @@ on the other. Log in as **Anna (FI)** unless noted. Suggested script:
 |---|---|---|
 | 0:00–0:40 | Title slide, then architecture diagram (section 1) | What Nordflix is; 4 kinds of storage + Keycloak, all separate containers |
 | 0:40–1:30 | `docker compose ps`, `bash scripts/check-cluster.sh`, then **Cluster status** page | 4 PostgreSQL, 3 MongoDB, 2 Cassandra, 2 MinIO, Keycloak; who is primary/standby; `sync_state=sync` |
-| 1:30–2:15 | Cluster status row counts (or `scripts/counts`) | **Partitioning**: FI accounts only on `pg-fi`, SE only on `pg-se`; Mongo catalogue size; Cassandra history rows |
-| 2:15–2:45 | Login (Fig 1) via Keycloak | Token contains role, country and region; backend uses region to pick the shard |
+| 1:30–2:15 | Cluster status row counts (or `bash scripts/demo.sh counts`) | **Partitioning**: FI accounts only on `pg-fi`, SE only on `pg-se`; MongoDB catalogue size and Cassandra peers |
+| 2:15–2:45 | Login (Fig 1) via Keycloak | Backend picks the home shard from the country in the token |
 | 2:45–4:00 | **Scenario 1 – Profiles** (Fig 2) | Edit Mikko's language → saved to `pg-fi-primary`; show the same row on `pg-fi-standby` (replication). Try to add a 4th profile → blocked (limit 3) |
-| 4:00–5:30 | **Scenario 2 – Browse & search** (Fig 3) | Search "Tennis", filters; "24 titles available in Finland". Use the **demo** country switcher FI → NO → count changes (licensing in MongoDB); say that a real service would detect the country automatically. Continue watching row comes from Cassandra |
+| 4:00–5:30 | **Scenario 2 – Browse & search** (Fig 3) | Search "Tennis", filters; show the available title count in Finland. Use the **demo** country switcher FI → NO → count changes (licensing in MongoDB); say that a real service would detect the country automatically. Continue watching row comes from Cassandra |
 | 5:30–7:00 | **Scenario 3 – Watch & continue** (Fig 4) | Play an episode; the URL is presigned and expires. Progress is saved every 10 s → show row in Cassandra (`cqlsh`). Open the same title in a second browser ("another device") → Resume at the same time |
-| 7:00–8:30 | **Scenario 4 – Subscription** (Fig 5) | Change Standard → Premium; billing history gets a new invoice. Explain synchronous commit to standby. Concurrency: send two plan changes at once → one gets "changed elsewhere, reload" (409) |
-| 8:30–9:30 | **Fault tolerance** | `docker stop mongo-1` (primary) → catalogue still loads after election; `docker stop cassandra-2` → progress still saved; `docker stop minio-a` → video plays from `minio-b`. Cluster status shows the changes live |
+| 7:00–8:30 | **Scenario 4 – Subscription** (Fig 5) | Open Account in two tabs. Save Premium in one, then Basic in the other. The second tab gets a conflict (409) and reloads Premium. Show the one new invoice and explain the synchronous commit to the standby. |
+| 8:30–9:30 | **Fault tolerance** | Stop one node at a time. Show a MongoDB election, saving progress without cassandra-2 and playing from minio-b. Restart each node after its test. |
 | 9:30–10:00 | Wrap-up | What was built vs Part 1, deviations (section 6), where the code is |
 
 Checklist before recording:
-- [ ] Fresh `docker compose up` + seed on the VM; Cluster status all green
+- [ ] Local `docker compose up -d --build` and seed, then `node scripts/check-demo.mjs`
 - [ ] Two browser windows ready (normal + private) for the "second device" step
 - [ ] Terminal with prepared commands (`docker compose ps`, `cqlsh` query, `psql` on standby, `docker stop …`)
-- [ ] Restart any stopped containers after the fault-tolerance part if recording again
+- [ ] Restart each stopped container and wait for recovery before the next test.
+
+### Commands for the recording
+
+Run these in Git Bash from the project root.
+
+```bash
+bash scripts/demo.sh counts     # compare the FI and SE shards
+bash scripts/demo.sh standby    # check Mikko's edit on the FI standby
+bash scripts/demo.sh progress   # check Anna's position in Silent Harbour
+```
+
+Pause *Silent Harbour* before running the progress query. Open it as Anna in the second
+browser and compare the resume time with the query result.
+
+Keep [Cluster status](http://localhost:5173/cluster) open. Stop one node at a time and
+wait for it to come back up before the next test.
+
+1. Run `bash scripts/demo.sh stop minio-a`. When it shows **Down**, start a new video. It should load from minio-b.
+2. Run `bash scripts/demo.sh start minio-a` and wait for **Up**.
+3. Repeat with `cassandra-2` and save progress. Then try the current MongoDB primary and search after the election.
+4. Run `bash scripts/check-cluster.sh` once all nodes are back up.
+
+To test an expired video link, set `PRESIGNED_URL_TTL_SECONDS=30` in `.env` and run
+`docker compose up -d backend`. Start a video, wait over 30 seconds, then skip to a part
+that hasn't loaded yet. The player should get a new link and keep your position.
+If the whole video is buffered, it won't need a new request. Set the value back to 600
+and run the same Compose command before recording.

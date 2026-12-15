@@ -1,5 +1,13 @@
 /** Formatting helpers and user-facing messages shared by the pages. */
 import { ApiRequestError } from './api/errors';
+import type { TitleCardDto } from './api/types';
+
+/** Show a movie's length in minutes or a series' season count. */
+export function formatLength(title: TitleCardDto): string {
+  if (title.type === 'movie') return title.durationMin ? `${title.durationMin} min` : 'Movie';
+  if (!title.seasonCount) return 'Series';
+  return title.seasonCount === 1 ? '1 season' : `${title.seasonCount} seasons`;
+}
 
 /**
  * Seconds as a clock: "20:24" or "1:02:03".
@@ -24,13 +32,16 @@ export function percentWatched(positionSec: number, durationSec: number): number
   return Math.min(100, Math.max(0, Math.round((positionSec / durationSec) * 100)));
 }
 
-/** Friendlier wording for API error codes a viewer can run into (roadmap F4.5). */
 const FRIENDLY: Record<string, string> = {
   SUBSCRIPTION_INACTIVE: 'Your subscription is not active, so playback is paused. Choose a plan under Account to keep watching.',
-  NOT_AVAILABLE_IN_COUNTRY: 'This title is not available in your country right now. Licences differ between the Nordic countries.',
+  NOT_AVAILABLE_IN_COUNTRY: 'This title is not available in your country right now.',
   KIDS_RESTRICTED: 'This title is not available on a kids profile.',
   TITLE_NOT_FOUND: 'This title does not exist or is not available.',
-  REGION_READ_ONLY: 'Your region is in read-only mode for a moment (database failover). Watching still works; changes cannot be saved right now.',
+  REGION_READ_ONLY: 'You can keep watching, but changes can’t be saved right now. Please try again later.',
+  PROFILE_REQUIRED: 'Choose a profile first.',
+  UNAUTHENTICATED: 'Please sign in again.',
+  FORBIDDEN: 'You don’t have permission to do that.',
+  HTTP_ERROR: 'Something went wrong. Please try again.',
 };
 
 /**

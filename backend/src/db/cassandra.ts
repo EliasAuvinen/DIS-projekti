@@ -23,7 +23,12 @@ let connected: Promise<void> | null = null;
 /** Connects once (lazily). */
 async function ensureConnected(): Promise<void> {
   connected ??= Promise.all([client.connect(), resolveContactPointNames()]).then(() => undefined);
-  await connected;
+  try {
+    await connected;
+  } catch (error) {
+    connected = null;
+    throw error;
+  }
 }
 
 /**
@@ -74,6 +79,16 @@ async function resolveContactPointNames(): Promise<void> {
       }
     }),
   );
+}
+
+/** The driver keeps track of which peers are up, even if one stops answering. */
+export async function cassandraPeers() {
+  await ensureConnected();
+  return client.hosts.values().map((host) => ({
+    name: cassandraNodeName(host.address),
+    up: host.isUp(),
+    detail: `Cassandra · ${host.datacenter} · ${host.rack}`,
+  }));
 }
 
 /** Closes the connection (graceful shutdown, end of seed). */

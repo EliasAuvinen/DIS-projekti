@@ -78,9 +78,9 @@ export async function findOrProvisionAccount(user: AuthUser): Promise<{ account:
  */
 export async function subscriptionSummary(user: AuthUser, accountId: string): Promise<SubscriptionSummaryDto | null> {
   const rows = await getShard(user.region).read<{
-    plan_id: string; plan_name: string; status: SubscriptionSummaryDto['status']; current_period_end: Date; cancel_at_period_end: boolean;
+    version: number; plan_id: string; plan_name: string; status: SubscriptionSummaryDto['status']; current_period_end: Date; cancel_at_period_end: boolean;
   }>(
-    `SELECT s.plan_id, p.name AS plan_name, s.status, s.current_period_end, s.cancel_at_period_end
+    `SELECT s.version, s.plan_id, p.name AS plan_name, s.status, s.current_period_end, s.cancel_at_period_end
        FROM subscriptions s JOIN plans p ON p.id = s.plan_id
       WHERE s.account_id = $1`,
     [accountId],
@@ -88,6 +88,7 @@ export async function subscriptionSummary(user: AuthUser, accountId: string): Pr
   const row = rows[0];
   if (!row) return null;
   return {
+    version: row.version,
     planId: row.plan_id,
     planName: row.plan_name,
     status: row.status,

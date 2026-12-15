@@ -3,7 +3,7 @@ import { ProgressReporter } from './progressReporter';
 
 describe('ProgressReporter', () => {
   let position = 0;
-  const send = vi.fn();
+  const send = vi.fn(() => Promise.resolve());
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -45,6 +45,17 @@ describe('ProgressReporter', () => {
     const reporter = new ProgressReporter(() => position, send, 1224);
     reporter.close();
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('closing after a pause waits for the same save instead of sending it twice', () => {
+    const save = Promise.resolve();
+    send.mockReturnValueOnce(save);
+    const reporter = new ProgressReporter(() => position, send, 1224);
+    reporter.playing();
+    position = 1240.5;
+    reporter.paused();
+    expect(reporter.close()).toBe(save);
+    expect(send.mock.calls).toEqual([[1240, false]]);
   });
 
   it('calling playing twice does not create two timers', () => {

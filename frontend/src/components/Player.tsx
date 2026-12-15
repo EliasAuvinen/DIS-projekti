@@ -1,10 +1,3 @@
-/**
- * HTML5 video player for a presigned MinIO URL (Fig 4, roadmap F4.2/F4.3).
- * - seeks to the resume position once the file's metadata has loaded,
- * - reports progress through ProgressReporter (every 10 s, on pause/seek/end, on page close),
- * - presigned URLs expire after 10 minutes: if loading more of the file fails after expiry,
- *   it asks for a fresh URL (a new playback start) and continues at the same position.
- */
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { PlaybackStartResponse } from '../api/types';
@@ -13,76 +6,82 @@ import { ProgressReporter } from '../player/progressReporter';
 
 interface PlayerProps {
   session: PlaybackStartResponse;
-  /** Playback reached the end. */
   onEnded: (nextEpisodeId: string | null) => void;
-  /** The URL expired: start again at `positionSec` with a new URL. */
   onUrlExpired: (positionSec: number) => void;
   onClose: () => void;
 }
 
-/** Renders the player; development mock mode (no video file) gets a simulated player. */
+/** Play a video or use skip controls when there is no video file. */
 export function Player({ session, onEnded, onUrlExpired, onClose }: PlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const reporterRef = useRef<ProgressReporter | null>(null);
+  const position = useRef(session.positionSec);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
   const [mockPosition, setMockPosition] = useState(session.positionSec);
-  const mockPositionRef = useRef(session.positionSec);
   const mock = session.videoUrl === '';
 
-  const reporterRef = useRef<ProgressReporter | null>(null);
   useEffect(() => {
+    const video = videoRef.current;
+    const { titleId, episodeId, durationSec } = session;
+
+    async function saveProgress(positionSec: number, final: boolean) {
+      try {
+        await api.saveProgress({ titleId, episodeId, positionSec, durationSec, device: 'web' }, final);
+        setSaveFailed(false);
+      } catch {
+        setSaveFailed(true);
+      }
+    }
+
     const reporter = new ProgressReporter(
-      () => (mock ? mockPositionRef.current : videoRef.current?.currentTime ?? 0),
-      (positionSec, final) => {
-        api.saveProgress({ titleId: session.titleId, episodeId: session.episodeId, positionSec, durationSec: session.durationSec, device: 'web' }, final)
-          .then(() => setSaveFailed(false))
-          .catch(() => setSaveFailed(true));
-      },
+      () => video?.readyState ? video.currentTime : position.current,
+      saveProgress,
       session.positionSec,
     );
     reporterRef.current = reporter;
+
     const onPageHide = () => reporter.close();
     window.addEventListener('pagehide', onPageHide);
     return () => {
       window.removeEventListener('pagehide', onPageHide);
       reporter.close();
     };
-  }, [session.titleId, session.episodeId, session.videoUrl, session.durationSec, session.positionSec, mock]);
+  }, [session]);
+
+  // Reload the title after the last write, so Resume shows the new time.
+  async function finish(ended: boolean) {
+    videoRef.current?.pause();
+    await reporterRef.current?.close();
+    if (ended) onEnded(session.nextEpisodeId);
+    else onClose();
+  }
 
   const heading = `${session.title}${session.label ? ` · ${session.label}` : ''}`;
 
-  if (mock) {
-    /** Mock mode: pretend five minutes were watched and report it like the real player would. */
-    const advance = (seconds: number) => {
-      const next = Math.min(session.durationSec, mockPositionRef.current + seconds);
-      mockPositionRef.current = next;
-      setMockPosition(next);
-      reporterRef.current?.paused();
-      if (next >= session.durationSec) onEnded(session.nextEpisodeId);
-    };
-    return (
-      <section className="player mock" aria-label={`Player: ${heading}`}>
-        <div className="player-head"><strong>{heading}</strong><button type="button" className="button small" onClick={onClose}>✕ Close</button></div>
-        <div className="mock-screen">
-          <span className="demo-tag">Mock</span>
-          <p>Development mock mode has no video file.</p>
-          <p className="clock">{formatClock(mockPosition)} / {formatClock(session.durationSec)}</p>
-          <div className="panel-actions">
-            <button type="button" className="button" onClick={() => advance(300)}>Watch 5 min</button>
-            <button type="button" className="button" onClick={() => advance(session.durationSec)}>Watch to the end</button>
-          </div>
-        </div>
-      </section>
-    );
+  function advance(seconds: number) {
+    const next = Math.min(session.durationSec, position.current + seconds);
+    position.current = next;
+    setMockPosition(next);
+    if (next >= session.durationSec) void finish(true);
+    else reporterRef.current?.paused();
   }
 
   return (
     <section className="player" aria-label={`Player: ${heading}`}>
       <div className="player-head">
         <strong>{heading}</strong>
-        <span className="muted small-text">Video from {session.servedBy} · link expires {new Date(session.expiresAt).toLocaleTimeString()}</span>
-        <button type="button" className="button small" onClick={onClose}>✕ Close</button>
+        <button type="button" className="button small" onClick={() => void finish(false)}>Close</button>
       </div>
-      <video
+      {mock ? (
+        <div className="playback-controls">
+          <p className="clock">{formatClock(mockPosition)} / {formatClock(session.durationSec)}</p>
+          <div className="panel-actions">
+            <button type="button" className="button" onClick={() => advance(300)}>Skip 5 min</button>
+            <button type="button" className="button" onClick={() => advance(session.durationSec)}>Skip to end</button>
+          </div>
+        </div>
+      ) : <video
         ref={videoRef}
         src={session.videoUrl}
         controls
@@ -91,15 +90,23 @@ export function Player({ session, onEnded, onUrlExpired, onClose }: PlayerProps)
         onLoadedMetadata={(event) => {
           if (session.positionSec > 0) event.currentTarget.currentTime = session.positionSec;
         }}
+        onTimeUpdate={(event) => {
+          if (event.currentTarget.readyState) position.current = event.currentTarget.currentTime;
+        }}
         onPlay={() => reporterRef.current?.playing()}
         onPause={() => reporterRef.current?.paused()}
         onSeeked={(event) => { if (event.currentTarget.paused) reporterRef.current?.paused(); }}
-        onEnded={() => { reporterRef.current?.ended(); onEnded(session.nextEpisodeId); }}
+        onEnded={() => void finish(true)}
         onError={() => {
-          if (Date.now() >= new Date(session.expiresAt).getTime() - 5000) onUrlExpired(videoRef.current?.currentTime ?? session.positionSec);
+          setVideoFailed(true);
+          if (Date.now() >= Date.parse(session.expiresAt) - 5000) {
+            onUrlExpired(position.current);
+          }
         }}
-      />
-      {saveFailed && <p className="form-error small-text">Progress could not be saved right now; it will be retried.</p>}
+      />}
+      {videoFailed && <p role="alert">Video unavailable. <button className="button small"
+        onClick={() => onUrlExpired(position.current)}>Retry playback</button></p>}
+      {saveFailed && <p className="form-error small-text">Progress could not be saved. Check your connection.</p>}
     </section>
   );
 }

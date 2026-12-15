@@ -1,11 +1,8 @@
-/**
- * App-wide session state: the signed-in account (from GET /api/me), the selected profile
- * ("Who's watching?") and the demo country. The selected profile and demo country are remembered
- * per browser in localStorage, which is a per-device convenience, not shared state.
- */
+/** Each browser remembers its own profile and country. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, setDemoCountry, setProfileId as setApiProfileId } from '../api/client';
 import type { Country, MeResponse, ProfileDto } from '../api/types';
+import { errorMessage } from '../format';
 
 const PROFILE_KEY = 'nordflix.profileId';
 const COUNTRY_KEY = 'nordflix.demoCountry';
@@ -55,7 +52,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setMe(await api.me());
       setError(null);
     } catch (caught) {
-      setError((caught as Error).message);
+      setError(errorMessage(caught));
     } finally {
       setLoading(false);
     }

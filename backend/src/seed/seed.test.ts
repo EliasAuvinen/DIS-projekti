@@ -82,6 +82,7 @@ describe('accounts', () => {
   it('bills one invoice per month at the plan price, never in the future', () => {
     for (const account of accounts) {
       expect(account.invoices.length).toBeGreaterThan(0);
+      expect(account.subscription.currentPeriodEnd.getTime()).toBeGreaterThan(NOW.getTime());
       for (const invoice of account.invoices) {
         expect(invoice.amountCents).toBe(PLAN_PRICES_CENTS[invoice.planId]);
         expect(invoice.issuedAt.getTime()).toBeLessThanOrEqual(NOW.getTime());

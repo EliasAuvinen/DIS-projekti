@@ -1,12 +1,4 @@
-/**
- * Profiles API — scenario "Profile selection and management" (Fig 2).
- * Databases: PostgreSQL (profiles on the account's regional shard); Cassandra on delete (viewing data).
- *
- *   GET    /api/profiles        list (any customer)
- *   POST   /api/profiles        create      (account owner) -> 201, 409 PROFILE_LIMIT / PROFILE_NAME_TAKEN
- *   PATCH  /api/profiles/:id    edit        (account owner) -> 200, 404, 409 PROFILE_NAME_TAKEN
- *   DELETE /api/profiles/:id    delete      (account owner) -> 200, 404, 409 LAST_PROFILE
- */
+/** Manage PostgreSQL profiles and remove their Cassandra history on deletion. */
 import { Router } from 'express';
 import { z } from 'zod';
 import { currentUser, requireRole } from '../auth/middleware.js';

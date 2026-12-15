@@ -3,9 +3,12 @@
 Features are split into **Backend (B)** and **Frontend (F)**. Backend carries more of the grade, so
 it comes first in each milestone. Tick items (`[x]`) as they land and fill in the owner.
 
-Status: `[ ]` not started · `[~]` written and unit-tested, not yet run against the real databases (needs Docker) · `[x]` done and verified.
-"(mock API)" = UI clicked through in the browser against the in-memory mock (`npm run dev:mock`), not yet against the real backend.
-F4.2 tested with the real backend 10.12.2026. Refreshing the video link after it expires mid-film is not tested yet.
+Status: `[ ]` not started · `[~]` implemented, some checks still need the full stack · `[x]` done and verified.
+“Mock API” means we tried the UI with `npm run dev:mock`.
+
+- **10 December 2026:** Playback worked with the real backend.
+- **12 December:** We tested search, country restrictions, My list, billing, cancellation and concurrent plan changes on separate PostgreSQL and MongoDB instances. Chrome used the mock API. The playback API test used mocks for Cassandra and video storage.
+- **Before recording:** Run `node scripts/check-demo.mjs` on the seeded Docker setup. Follow the [demo guide](project.md#7-video-guide-max-10-minutes) to check resume in a second browser, expired links, live cluster updates and failover.
 
 Legend: **Must** = needed for the graded scenarios · **Should** = strengthens the grade · **Stretch** = only if time is left.
 
@@ -20,7 +23,7 @@ Legend: **Must** = needed for the graded scenarios · **Should** = strengthens t
 | M2 | Scenario: profiles | Fig 2 works end to end |
 | M3 | Scenarios: browse + playback | Fig 3 and Fig 4 work end to end, progress continues across browsers |
 | M4 | Scenario: subscription | Fig 5 works end to end, including concurrency conflict |
-| M5 | Demo-ready on cloud VM | HTTPS URL works, Cluster status page, fault-tolerance demo rehearsed, video recorded |
+| M5 | Local demo | Cluster status page, fault-tolerance demo rehearsed, video recorded. Cloud hosting is optional. |
 
 ---
 
@@ -68,34 +71,34 @@ Legend: **Must** = needed for the graded scenarios · **Should** = strengthens t
 
 | ID | Feature | Priority | Owner | Status |
 |---|---|---|---|---|
-| B3.1 | `GET /api/catalogue` search + filters, licensed-in-country-today filter, result count | Must | | [~] |
+| B3.1 | `GET /api/catalogue` search + filters, licensed-in-country-today filter, result count | Must | | [x] (local MongoDB + PostgreSQL) |
 | B3.2 | `GET /api/catalogue/rows`: Continue watching (Cassandra + Mongo), Popular in country | Must | | [~] |
 | B3.3 | `GET /api/titles/:id` with seasons, episodes and per-episode progress | Must | | [~] |
 | B3.4 | Entitlement service (active subscription + licence) | Must | | [~] |
 | B3.5 | `POST /api/playback/:id/start` → presigned URL (10 min) + resume position | Must | | [~] |
 | B3.6 | `PUT /api/playback/progress` → upsert progress + append history (consistency ONE) | Must | | [~] |
 | B3.7 | `GET /api/history?month=` reads a single partition | Should | | [~] |
-| B3.8 | Watch list API (`GET /api/watchlist`, `PUT`/`DELETE /api/watchlist/:titleId`) | Should | | [~] |
+| B3.8 | Watch list API (`GET /api/watchlist`, `PUT`/`DELETE /api/watchlist/:titleId`) | Should | | [x] (local MongoDB + PostgreSQL) |
 
 ### M4 – Subscription and billing (Fig 5)
 
 | ID | Feature | Priority | Owner | Status |
 |---|---|---|---|---|
-| B4.1 | `GET /api/subscription` (plan, status, next payment, payment method, invoices) | Must | | [ ] |
-| B4.2 | Mock payment provider module | Must | | [ ] |
-| B4.3 | `POST /api/subscription/change` in a transaction, optimistic lock → 409, deadlock retry | Must | | [ ] |
-| B4.4 | `POST /api/subscription/cancel` (cancel at period end) | Must | | [ ] |
-| B4.5 | `PUT /api/subscription/payment-method` (brand + last4 only) | Should | | [ ] |
+| B4.1 | `GET /api/subscription` (plan, status, next payment, payment method, invoices) | Must | | [x] |
+| B4.2 | Mock payment provider module | Must | | [x] |
+| B4.3 | `POST /api/subscription/change` in a transaction, optimistic lock → 409, deadlock retry | Must | | [x] (two requests, one invoice) |
+| B4.4 | `POST /api/subscription/cancel` (cancel at period end) | Must | | [x] |
+| B4.5 | `PUT /api/subscription/payment-method` (brand + last4 only) | Should | | [x] |
 | B4.6 | Invoice "PDF" receipt endpoint (simple generated text/PDF) | Stretch | | [ ] |
 
 ### M5 – Demo and robustness
 
 | ID | Feature | Priority | Owner | Status |
 |---|---|---|---|---|
-| B5.1 | `GET /api/cluster`: node health, PG replication state + lag, Mongo replica roles, Cassandra peers, MinIO replication, rows per shard | Must | | [ ] |
-| B5.2 | Demo scripts: counts per shard, query standby, `cqlsh` progress query, stop/start nodes | Should | | [ ] |
-| B5.3 | TSDoc on every exported function, `REFERENCES.md` complete | Must | | [ ] |
-| B5.4 | Basic API tests for the 4 scenarios (supertest) | Should | | [ ] |
+| B5.1 | `GET /api/cluster`: node health, PG replication state + lag, Mongo replica roles, Cassandra peers, MinIO replication, rows per shard | Must | | [~] (partial cluster) |
+| B5.2 | Demo scripts: counts per shard, query standby, `cqlsh` progress query, stop/start nodes | Should | | [~] (scripts/demo.sh) |
+| B5.3 | TSDoc on every exported function, `REFERENCES.md` complete | Must | | [x] |
+| B5.4 | API checks for all four scenarios (Node fetch) | Should | | [~] (scripts/check-demo.mjs) |
 
 ### Stretch backend
 
@@ -135,7 +138,7 @@ Legend: **Must** = needed for the graded scenarios · **Should** = strengthens t
 | F3.1 | Search box + results with "N titles available in <country>" | Must | | [x] (mock API) |
 | F3.2 | Filter chips: All / Movies / Series / Genre / Year / Audio language | Must | | [x] (mock API) |
 | F3.3 | Rows: Continue watching (progress bars), Popular in <country> | Must | | [x] (mock API) |
-| F3.4 | **Demo feature:** country switcher (FI/SE/NO/DK/IS) labelled "Demo", hidden when demo features are off | Must | | [x] (mock API) |
+| F3.4 | Country switcher (FI/SE/NO/DK/IS), hidden when demo features are off | Must | | [x] (mock API) |
 | F3.5 | Movies / Series pages (same component, filtered) | Should | | [x] (mock API) |
 | F4.1 | Title page: metadata, Resume button, + My list, season dropdown, episode list with progress | Must | | [x] (mock API) |
 | F4.2 | HTML5 player using the presigned URL, seeks to resume position | Must | | [x] |
@@ -147,19 +150,18 @@ Legend: **Must** = needed for the graded scenarios · **Should** = strengthens t
 
 | ID | Feature | Priority | Owner | Status |
 |---|---|---|---|---|
-| F5.1 | Account layout with side menu (Profile & login, Subscription, Payment method, Billing history, Devices, Privacy & data) | Must | | [ ] |
-| F5.2 | Plan cards, current plan, Save changes, Cancel subscription with confirm dialog | Must | | [ ] |
-| F5.3 | Billing history table | Must | | [ ] |
-| F5.4 | Payment method card + "Change" (mock form, test values only) | Should | | [ ] |
-| F5.5 | 409 conflict → "Your plan was changed on another device, reloading" | Must | | [ ] |
+| F5.1 | Account layout with side menu (Profile, Subscription, Payment method, Billing history, Viewing history) | Must | | [x] (mock API) |
+| F5.2 | Plan cards, current plan, Save changes, Cancel subscription with confirm dialog | Must | | [~] (plan change checked in mock UI, cancellation checked via API) |
+| F5.3 | Billing history table | Must | | [x] (mock API) |
+| F5.4 | Payment method card + "Change" (mock form, test values only) | Should | | [~] (API checked) |
+| F5.5 | 409 conflict → "Your plan was changed on another device, reloading" | Must | | [x] (mock API, two tabs) |
 
 ### M5 – Demo
 
 | ID | Feature | Priority | Owner | Status |
 |---|---|---|---|---|
-| F6.1 | **Demo feature:** Cluster status page (auto-refresh every 2 s) | Must | | [ ] |
-| F6.2 | Loading and error states everywhere, no blank screens | Should | | [ ] |
-| F6.3 | Small "served by" badge in the footer (from `X-Served-By`) | Should | | [ ] |
+| F6.1 | Separate status page at `/cluster` (live checks every 2 s) | Must | | [~] (mock UI and partial cluster API) |
+| F6.2 | Loading and error states everywhere, no blank screens | Should | | [~] |
 
 ### Stretch frontend
 

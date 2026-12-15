@@ -36,10 +36,12 @@ cp .env.example .env
 
 On Windows PowerShell use `Copy-Item .env.example .env` instead of cp. The .env file only has fake development passwords.
 
-Start the databases, Keycloak and the backend:
+If PostgreSQL or MongoDB is already running locally, set `PG_FI_PORT=55432` and `MONGO_PORT=37017` in `.env`. These settings only change the two ports on the host.
+
+Start the databases, Keycloak and the backend.
 
 ```
-docker compose up -d
+docker compose up -d --build
 ```
 
 The first start downloads about 3 GB and takes a few minutes. Check that everything is running:
@@ -101,11 +103,21 @@ docker compose run --rm seed --reset   # replace the mock data
 docker compose down -v                 # delete everything, including the data
 ```
 
-If you only work on the frontend, `npm run dev:mock` in the frontend folder runs the app with fake data and without Docker. It does not use the real databases, so it is only for UI work.
+## Trying the demo
+
+**Without Docker:** Run `npm run dev:mock` in `frontend`. Choose Anna and open **Account** from her menu. Only billing is shared between tabs. The player has skip buttons and [Cluster status](http://localhost:5173/cluster) shows sample data.
+
+To try billing, open **Account** in two tabs before making any changes.
+
+1. Save Premium in the first tab and check the new invoice.
+2. Save Basic in the second tab. It should reload Premium without adding another invoice.
+3. Cancel the subscription to see the end date. Choose **Keep subscription** to undo it. Both cards are test cards.
+
+**For the recording:** Use the seeded Docker setup and `npm run dev`. Keep `DEMO_FEATURES=true` and leave one profile slot free on Liisa’s account. From the project root, run `node scripts/check-demo.mjs` to check the four scenarios and all 11 nodes. It deletes its temporary profile afterwards. See the [recording guide](project.md#7-video-guide-max-10-minutes).
 
 ## Problems
 
-If Docker says "ports are not available", some other program is using the same port. Usually it is a locally installed PostgreSQL (5432), MongoDB (27017) or web server (8080). Stop it while running Nordflix. On Windows you can find the program with `Get-NetTCPConnection -LocalPort 8080 -State Listen` and stop it from Services.
+If Docker reports a busy port, check the host port settings above. On Windows, `Get-NetTCPConnection -LocalPort 8080 -State Listen` shows which process owns port 8080.
 
 If a container stops with exit code 137, Docker ran out of memory. Give Docker more RAM, at least 8 GB.
 

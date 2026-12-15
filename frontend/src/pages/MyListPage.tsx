@@ -1,7 +1,3 @@
-/**
- * "My list" (roadmap F4.4): titles the watching profile saved.
- * Reads PostgreSQL (watchlist on the account's regional shard) + MongoDB (title cards).
- */
 import { api } from '../api/client';
 import { TitleCard } from '../components/TitleCard';
 import { errorMessage } from '../format';
@@ -16,6 +12,7 @@ export function MyListPage() {
   return (
     <div className="page wide">
       <h1>My list</h1>
+      {list.loading && <p className="muted">Loading your list…</p>}
       {list.error && <p className="form-error" role="alert">{errorMessage(list.error)}</p>}
       {list.data && list.data.items.length === 0 && <p className="muted">Nothing saved yet. Use “+ My list” on a title page.</p>}
       {list.data && (

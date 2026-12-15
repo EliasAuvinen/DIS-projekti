@@ -1,15 +1,10 @@
-/**
- * Typed HTTP client for the Nordflix API.
- * - attaches the Keycloak access token,
- * - sends the watching profile (X-Profile-Id) and the demo country (X-Demo-Country),
- * - turns error responses into ApiRequestError with the backend's code and message,
- * - reports the X-Served-By header (demo feature) to listeners such as the footer badge.
- */
+/** Nordflix API client. Requests include the access token, selected profile and country. */
 import { accessToken } from '../auth/keycloak';
 import { ApiRequestError } from './errors';
 import { mockApi, setMockContext } from './mock';
 import type {
-  ApiError, CatalogueResponse, CatalogueRowsResponse, Country, DeleteProfileResponse, HistoryResponse, MeResponse,
+  ApiError, CatalogueResponse, CatalogueRowsResponse, ClusterResponse, Country, DeleteProfileResponse,
+  HistoryResponse, MeResponse, PaymentMethod, SubscriptionResponse,
   PlaybackStartRequest, PlaybackStartResponse, ProfileDto, ProfileInputDto, ProfilesResponse, ProgressRequest,
   ProgressResponse, TitleDetailsDto, TitleType, WatchlistResponse,
 } from './types';
@@ -20,7 +15,6 @@ export { ApiRequestError };
 /** VITE_MOCK_API=true swaps the real backend for the in-memory mock (development only). */
 export const MOCK_API = import.meta.env.VITE_MOCK_API === 'true';
 
-// ------------------------------------------------------------------ profile, demo country, served-by
 let demoCountry: Country | null = null;
 let profileId: string | null = null;
 
@@ -36,19 +30,6 @@ export function setDemoCountry(country: Country | null): void {
   if (MOCK_API) setMockContext(demoCountry, profileId);
 }
 
-type ServedByListener = (nodes: string, path: string) => void;
-const servedByListeners = new Set<ServedByListener>();
-
-/**
- * Subscribes to the X-Served-By header of every API response.
- * @returns an unsubscribe function
- */
-export function onServedBy(listener: ServedByListener): () => void {
-  servedByListeners.add(listener);
-  return () => servedByListeners.delete(listener);
-}
-
-// ------------------------------------------------------------------ core request
 /**
  * Calls the API and parses the JSON answer.
  * @param method - HTTP method
@@ -67,9 +48,6 @@ async function request<T>(method: string, path: string, body?: unknown, options:
     method, headers, body: body === undefined ? undefined : JSON.stringify(body), keepalive: options.keepalive,
   });
 
-  const servedBy = response.headers.get('X-Served-By');
-  if (servedBy) servedByListeners.forEach((listener) => listener(servedBy, `${method} /api${path}`));
-
   const text = await response.text();
   const data: unknown = text ? JSON.parse(text) : undefined;
   if (!response.ok) {
@@ -79,10 +57,15 @@ async function request<T>(method: string, path: string, body?: unknown, options:
   return data as T;
 }
 
-// ------------------------------------------------------------------ endpoints
 const realApi = {
   /** GET /api/me — account, profiles, subscription (provisions the account on first login). */
   me: () => request<MeResponse>('GET', '/me'),
+
+  subscription: () => request<SubscriptionResponse>('GET', '/subscription'),
+  changePlan: (planId: string, version: number) => request<void>('POST', '/subscription/change', { planId, version }),
+  cancelPlan: (version: number, cancel: boolean) => request<void>('POST', '/subscription/cancel', { version, cancel }),
+  changeCard: (card: PaymentMethod) => request<void>('PUT', '/subscription/payment-method', card),
+  cluster: () => request<ClusterResponse>('GET', '/cluster'),
 
   /** GET /api/profiles */
   listProfiles: () => request<ProfilesResponse>('GET', '/profiles'),
@@ -93,11 +76,9 @@ const realApi = {
   /** DELETE /api/profiles/:id */
   deleteProfile: (id: string) => request<DeleteProfileResponse>('DELETE', `/profiles/${id}`),
 
-  /** GET /api/catalogue — search and filter chips (Fig 3). */
   searchCatalogue: (query: CatalogueQuery) => request<CatalogueResponse>('GET', `/catalogue${toQueryString(query)}`),
   /** GET /api/catalogue/rows — Continue watching + Popular in <country>. */
   catalogueRows: () => request<CatalogueRowsResponse>('GET', '/catalogue/rows'),
-  /** GET /api/titles/:id — title page (Fig 4). */
   title: (id: string) => request<TitleDetailsDto>('GET', `/titles/${id}`),
 
   /** POST /api/playback/:id/start — entitlement check, presigned video URL, resume position. */

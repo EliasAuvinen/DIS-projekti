@@ -63,6 +63,26 @@ async function isHealthy(site: Site): Promise<boolean> {
   return healthy;
 }
 
+/** Compare a seeded file on both sites to show whether the copy reached minio-b. */
+export async function minioStatus() {
+  const checks = await Promise.all(sites.map(async (site) => {
+    const up = await isHealthy(site);
+    const file = up
+      ? await site.internal.statObject(config.MINIO_BUCKET, 'videos/episode-45min.mp4').catch(() => null)
+      : null;
+    return { name: site.name, up, etag: file?.etag };
+  }));
+  const [a, b] = checks;
+  const match = a?.etag && b?.etag && a.etag === b.etag;
+  return checks.map(({ name, up, etag }) => {
+    let detail = 'Sample present, copy unverified';
+    if (!up) detail = 'Bucket unavailable';
+    else if (!etag) detail = 'Sample episode missing';
+    else if (match) detail = 'Sample episode matches on both sites';
+    return { name, up, detail };
+  });
+}
+
 /**
  * Creates a presigned, expiring GET URL for an object, preferring minio-a and falling back to minio-b.
  * @param key - object key inside the bucket, e.g. "videos/episode-45.mp4"

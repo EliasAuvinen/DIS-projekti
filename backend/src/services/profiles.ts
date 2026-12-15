@@ -1,11 +1,4 @@
-/**
- * Profile management (Fig 2, Part 1 section 1: "up to 3 profiles per account").
- *
- * Profiles live in PostgreSQL on the account's regional shard. Every query is scoped to the
- * signed-in user's account, so nobody can read or change another household's profiles.
- * The 3-profile limit is enforced by a database trigger (safe under concurrent requests);
- * this module turns its error into a friendly 409.
- */
+/** PostgreSQL enforces the three-profile limit even when two requests arrive together. */
 import type { AuthUser } from '../auth/keycloak.js';
 import { cql } from '../db/cassandra.js';
 import { getShard } from '../db/postgres.js';

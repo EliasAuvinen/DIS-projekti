@@ -1,8 +1,3 @@
-/**
- * Keycloak login (Fig 1). The app redirects to the Keycloak sign-in page (which also has
- * "Register"), receives tokens via the OAuth 2.0 authorization-code flow with PKCE, and
- * refreshes the access token before it expires.
- */
 import Keycloak from 'keycloak-js';
 
 export const keycloak = new Keycloak({

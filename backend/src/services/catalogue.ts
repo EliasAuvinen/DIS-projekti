@@ -1,9 +1,3 @@
-/**
- * Catalogue reads — scenarios "Browse and search" (Fig 3) and "Title page" (Fig 4).
- * Database: MongoDB replica set rs0 (one catalogue for all countries, readPreference nearest);
- * poster/backdrop links are presigned MinIO URLs; progress comes from Cassandra.
- * Every query applies the licensing filter for the viewer's country.
- */
 import type { Filter, Sort } from 'mongodb';
 import { titlesCollection } from '../db/mongo.js';
 import { presignedGetUrl } from '../db/minio.js';
@@ -96,8 +90,7 @@ export async function toCards(titles: TitleDocument[]): Promise<TitleCardDto[]> 
 }
 
 /**
- * Search with filter chips (Fig 3). Uses the text index; if that finds nothing for a partial word,
- * falls back to a prefix match on title and actors.
+ * If the text index finds no matches, try a word prefix in the title or cast.
  * @param options - search options
  * @returns matching titles (one page), match count, licensed count and chip values
  */
@@ -185,9 +178,7 @@ function toProgressDto(row: ProgressRow | undefined): ProgressDto | null {
 }
 
 /**
- * Assembles the title page (Fig 4) from the catalogue document and the profile's progress.
- * Titles that are not licensed in the country are still described (so a bookmarked link explains
- * itself), but `licence.licensedNow` is false and playback will be refused.
+ * Bookmarked titles still show their details when playback is unavailable.
  * @param title - catalogue document
  * @param progress - this profile's progress rows for the title
  * @param context - viewer's country, time, kids flag and watch-list membership
