@@ -1,0 +1,364 @@
+# Nordflix prototype: every database is its own container with its own volume.
+#
+#   PostgreSQL  pg-fi-primary / pg-fi-standby   shard for region "fi"  (synchronous streaming replication)
+#               pg-se-primary / pg-se-standby   shard for region "se"
+#   MongoDB     mongo-1, mongo-2, mongo-3       replica set rs0 (catalogue)
+#   Cassandra   cassandra-1, cassandra-2        one DC, keyspace RF 2 (watch history)
+#   MinIO       minio-a -> minio-b              bucket replication (videos, artwork)
+#   Keycloak    keycloak                        realm "nordflix" imported on first start
+#
+# One-shot *-init containers set up replication/schemas and then exit with code 0.
+# Usage: copy .env.example to .env, then `docker compose up -d`.
+
+name: nordflix
+
+x-postgres-primary: &postgres-primary
+  image: postgres:17
+  restart: unless-stopped
+  environment: &postgres-env
+    POSTGRES_USER: ${POSTGRES_USER}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    POSTGRES_DB: ${POSTGRES_DB}
+    REPLICATION_USER: ${REPLICATION_USER}
+    REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+  # Replication settings. synchronous_standby_names is set by 99-synchronous.sh
+  # (not here, otherwise the init scripts would wait for a standby that does not exist yet).
+  command:
+    - postgres
+    - -c
+    - wal_level=replica
+    - -c
+    - max_wal_senders=10
+    - -c
+    - max_replication_slots=10
+    - -c
+    - hot_standby=on
+    - -c
+    - synchronous_commit=on
+  healthcheck:
+    # -h 127.0.0.1: the temporary server used during init does not listen on TCP,
+    # so the container only becomes healthy after initialisation has finished.
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+    interval: 5s
+    timeout: 5s
+    retries: 30
+  networks: [nordflix]
+
+x-postgres-standby: &postgres-standby
+  image: postgres:17
+  restart: unless-stopped
+  entrypoint: ["bash", "/scripts/standby-entrypoint.sh"]
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+    interval: 5s
+    timeout: 5s
+    retries: 60
+  networks: [nordflix]
+
+x-mongo: &mongo
+  image: mongo:8.0
+  restart: unless-stopped
+  command: ["mongod", "--replSet", "${MONGO_REPLICA_SET}", "--bind_ip_all"]
+  healthcheck:
+    test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+    interval: 10s
+    timeout: 10s
+    retries: 12
+  networks: [nordflix]
+
+x-cassandra: &cassandra
+  image: cassandra:4.1
+  restart: unless-stopped
+  environment: &cassandra-env
+    CASSANDRA_CLUSTER_NAME: ${CASSANDRA_CLUSTER_NAME}
+    CASSANDRA_SEEDS: cassandra-1
+    CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+    CASSANDRA_DC: ${CASSANDRA_DC}
+    CASSANDRA_RACK: rack1
+    # Keep memory low so the whole stack fits on one machine.
+    MAX_HEAP_SIZE: 512M
+    HEAP_NEWSIZE: 128M
+  healthcheck:
+    test: ["CMD-SHELL", "cqlsh -e 'SELECT release_version FROM system.local' || exit 1"]
+    interval: 15s
+    timeout: 10s
+    retries: 20
+    start_period: 60s
+  networks: [nordflix]
+
+x-minio: &minio
+  # Upstream minio/minio images are no longer published (repo archived 2026);
+  # pgsty/minio is a maintained community build of the same code. See REFERENCES.md.
+  image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+  restart: unless-stopped
+  command: ["server", "/data", "--console-address", ":9001"]
+  environment:
+    MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+    MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+  healthcheck:
+    test: ["CMD", "mc", "ready", "local"]
+    interval: 5s
+    timeout: 5s
+    retries: 20
+  networks: [nordflix]
+
+services:
+  # ------------------------------------------------------------------ PostgreSQL shard FI
+  pg-fi-primary:
+    <<: *postgres-primary
+    container_name: pg-fi-primary
+    environment:
+      <<: *postgres-env
+      SHARD_REGION: fi
+      STANDBY_NAME: pg_fi_standby
+    volumes:
+      - pg-fi-primary-data:/var/lib/postgresql/data
+      - ./infra/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    ports: ["${BIND_ADDR}:${PG_FI_PORT:-5432}:5432"]
+
+  pg-fi-standby:
+    <<: *postgres-standby
+    container_name: pg-fi-standby
+    environment:
+      <<: *postgres-env
+      PRIMARY_HOST: pg-fi-primary
+      STANDBY_NAME: pg_fi_standby
+    volumes:
+      - pg-fi-standby-data:/var/lib/postgresql/data
+      - ./infra/postgres/scripts:/scripts:ro
+    ports: ["${BIND_ADDR}:5433:5432"]
+    depends_on:
+      pg-fi-primary: { condition: service_healthy }
+
+  # ------------------------------------------------------------------ PostgreSQL shard SE
+  pg-se-primary:
+    <<: *postgres-primary
+    container_name: pg-se-primary
+    environment:
+      <<: *postgres-env
+      SHARD_REGION: se
+      STANDBY_NAME: pg_se_standby
+    volumes:
+      - pg-se-primary-data:/var/lib/postgresql/data
+      - ./infra/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    ports: ["${BIND_ADDR}:5442:5432"]
+
+  pg-se-standby:
+    <<: *postgres-standby
+    container_name: pg-se-standby
+    environment:
+      <<: *postgres-env
+      PRIMARY_HOST: pg-se-primary
+      STANDBY_NAME: pg_se_standby
+    volumes:
+      - pg-se-standby-data:/var/lib/postgresql/data
+      - ./infra/postgres/scripts:/scripts:ro
+    ports: ["${BIND_ADDR}:5443:5432"]
+    depends_on:
+      pg-se-primary: { condition: service_healthy }
+
+  # ------------------------------------------------------------------ MongoDB replica set
+  mongo-1:
+    <<: *mongo
+    container_name: mongo-1
+    volumes: [mongo-1-data:/data/db]
+    ports: ["${BIND_ADDR}:${MONGO_PORT:-27017}:27017"]
+
+  mongo-2:
+    <<: *mongo
+    container_name: mongo-2
+    volumes: [mongo-2-data:/data/db]
+    ports: ["${BIND_ADDR}:27018:27017"]
+
+  mongo-3:
+    <<: *mongo
+    container_name: mongo-3
+    volumes: [mongo-3-data:/data/db]
+    ports: ["${BIND_ADDR}:27019:27017"]
+
+  mongo-init:
+    image: mongo:8.0
+    container_name: mongo-init
+    restart: "no"
+    environment:
+      MONGO_REPLICA_SET: ${MONGO_REPLICA_SET}
+      MONGO_DB: ${MONGO_DB}
+    volumes: [./infra/mongo:/init:ro]
+    entrypoint: ["mongosh", "--quiet", "mongodb://mongo-1:27017/?directConnection=true", "/init/init-replica-set.js"]
+    depends_on:
+      mongo-1: { condition: service_healthy }
+      mongo-2: { condition: service_healthy }
+      mongo-3: { condition: service_healthy }
+    networks: [nordflix]
+
+  # ------------------------------------------------------------------ Cassandra cluster
+  cassandra-1:
+    <<: *cassandra
+    container_name: cassandra-1
+    volumes: [cassandra-1-data:/var/lib/cassandra]
+    ports: ["${BIND_ADDR}:9042:9042"]
+
+  cassandra-2:
+    <<: *cassandra
+    container_name: cassandra-2
+    volumes: [cassandra-2-data:/var/lib/cassandra]
+    ports: ["${BIND_ADDR}:9043:9042"]
+    # Nodes must join the ring one at a time.
+    depends_on:
+      cassandra-1: { condition: service_healthy }
+
+  cassandra-init:
+    image: cassandra:4.1
+    container_name: cassandra-init
+    restart: "no"
+    environment:
+      CASSANDRA_DC: ${CASSANDRA_DC}
+    volumes: [./infra/cassandra:/init:ro]
+    entrypoint: ["bash", "/init/init-schema.sh"]
+    depends_on:
+      cassandra-1: { condition: service_healthy }
+      cassandra-2: { condition: service_healthy }
+    networks: [nordflix]
+
+  # ------------------------------------------------------------------ MinIO (two sites)
+  minio-a:
+    <<: *minio
+    container_name: minio-a
+    volumes: [minio-a-data:/data]
+    ports: ["${BIND_ADDR}:9000:9000", "${BIND_ADDR}:9001:9001"]
+
+  minio-b:
+    <<: *minio
+    container_name: minio-b
+    volumes: [minio-b-data:/data]
+    ports: ["${BIND_ADDR}:9010:9000", "${BIND_ADDR}:9011:9001"]
+
+  minio-init:
+    image: pgsty/mc:RELEASE.2026-11-12T00-00-00Z
+    container_name: minio-init
+    restart: "no"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET}
+    volumes: [./infra/minio:/init:ro]
+    entrypoint: ["sh", "/init/init-replication.sh"]
+    depends_on:
+      minio-a: { condition: service_healthy }
+      minio-b: { condition: service_healthy }
+    networks: [nordflix]
+
+  # ------------------------------------------------------------------ Keycloak
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8
+    container_name: keycloak
+    restart: unless-stopped
+    # start-dev: HTTP + embedded file database; fine for a prototype (see deploy.md for the cloud).
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: ${KC_HOSTNAME}
+      # Lets the backend fetch keys from http://keycloak:8080 while tokens keep the public issuer.
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      # Used inside the realm file as ${NORDFLIX_WEB_URL}.
+      NORDFLIX_WEB_URL: ${NORDFLIX_WEB_URL}
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      - ./infra/keycloak/nordflix-realm.json:/opt/keycloak/data/import/nordflix-realm.json:ro
+    ports: ["${BIND_ADDR}:8080:8080"]
+    healthcheck:
+      # The image has no curl; talk HTTP to the management port with bash.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks: [nordflix]
+
+  # ------------------------------------------------------------------ Backend API
+  backend:
+    build: { context: ./backend, target: runtime }
+    image: nordflix-backend
+    container_name: backend
+    restart: unless-stopped
+    environment: &backend-env
+      PORT: "4000"
+      DEMO_FEATURES: ${DEMO_FEATURES}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      PG_FI_PRIMARY: pg-fi-primary:5432
+      PG_FI_STANDBY: pg-fi-standby:5432
+      PG_SE_PRIMARY: pg-se-primary:5432
+      PG_SE_STANDBY: pg-se-standby:5432
+      MONGO_URL: mongodb://mongo-1:27017,mongo-2:27017,mongo-3:27017/?replicaSet=${MONGO_REPLICA_SET}
+      MONGO_DB: ${MONGO_DB}
+      CASSANDRA_CONTACT_POINTS: cassandra-1:9042,cassandra-2:9042
+      CASSANDRA_DC: ${CASSANDRA_DC}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET}
+      PRESIGNED_URL_TTL_SECONDS: ${PRESIGNED_URL_TTL_SECONDS:-600}
+      MINIO_A_URL: http://minio-a:9000
+      MINIO_B_URL: http://minio-b:9000
+      # What the browser can reach; presigned URLs are signed for these hosts.
+      MINIO_A_PUBLIC_URL: ${MINIO_A_PUBLIC_URL}
+      MINIO_B_PUBLIC_URL: ${MINIO_B_PUBLIC_URL}
+      KC_HOSTNAME: ${KC_HOSTNAME}
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/nordflix/protocol/openid-connect/certs
+    ports: ["${BIND_ADDR}:4000:4000"]
+    depends_on:
+      pg-fi-standby: { condition: service_healthy }
+      pg-se-standby: { condition: service_healthy }
+      mongo-init: { condition: service_completed_successfully }
+      cassandra-init: { condition: service_completed_successfully }
+      minio-init: { condition: service_completed_successfully }
+      keycloak: { condition: service_healthy }
+    networks: [nordflix]
+
+  # ------------------------------------------------------------------ Mock-data seed (one-shot)
+  # Not started by `up`. Run with:  docker compose run --rm seed            (first time)
+  #                                 docker compose run --rm seed --reset    (replace data)
+  seed:
+    build: { context: ./backend, target: seed }
+    image: nordflix-seed
+    profiles: ["seed"]
+    restart: "no"
+    environment:
+      <<: *backend-env
+      DEMO_USERS_FILE: /app/demo-users.json
+    volumes:
+      - ./infra/keycloak/demo-users.json:/app/demo-users.json:ro
+    entrypoint: ["node", "dist/seed/index.js"]
+    depends_on:
+      pg-fi-standby: { condition: service_healthy }
+      pg-se-standby: { condition: service_healthy }
+      mongo-init: { condition: service_completed_successfully }
+      cassandra-init: { condition: service_completed_successfully }
+      minio-init: { condition: service_completed_successfully }
+    networks: [nordflix]
+
+networks:
+  nordflix:
+    name: nordflix
+
+volumes:
+  pg-fi-primary-data:
+  pg-fi-standby-data:
+  pg-se-primary-data:
+  pg-se-standby-data:
+  mongo-1-data:
+  mongo-2-data:
+  mongo-3-data:
+  cassandra-1-data:
+  cassandra-2-data:
+  minio-a-data:
+  minio-b-data:
+  keycloak-data:

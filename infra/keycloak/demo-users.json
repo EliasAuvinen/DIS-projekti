@@ -1,0 +1,114 @@
+{
+  "_comment": "Single source of the demo users. Read by infra/keycloak/generate-realm.py (Keycloak realm) and by the backend seed (PostgreSQL accounts). All share the fake password in .env.example. 'account' is only used by the seed; invoicePlans lists the plan billed for each past month, oldest first.",
+  "users": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "email": "anna.virtanen@example.com", "firstName": "Anna", "lastName": "Virtanen", "country": "FI", "staffRoles": [],
+      "account": {
+        "plan": "standard",
+        "profiles": [
+          { "name": "Anna", "displayLanguage": "fi", "subtitleLanguage": "fi" },
+          { "name": "Mikko", "displayLanguage": "fi", "subtitleLanguage": "fi" },
+          { "name": "Jorma", "displayLanguage": "fi", "subtitleLanguage": null }
+        ],
+        "card": { "brand": "Visa", "last4": "4242", "expMonth": 8, "expYear": 2028 },
+        "invoicePlans": ["basic", "basic", "standard", "standard"]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "email": "erik.andersson@example.com", "firstName": "Erik", "lastName": "Andersson", "country": "SE", "staffRoles": [],
+      "account": {
+        "plan": "premium",
+        "profiles": [
+          { "name": "Erik", "displayLanguage": "sv", "subtitleLanguage": "sv" },
+          { "name": "Lova", "displayLanguage": "sv", "subtitleLanguage": null }
+        ],
+        "card": { "brand": "Mastercard", "last4": "5454", "expMonth": 3, "expYear": 2029 },
+        "invoicePlans": ["standard", "premium", "premium"]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "email": "liisa.korhonen@example.com", "firstName": "Liisa", "lastName": "Korhonen", "country": "FI", "staffRoles": [],
+      "account": {
+        "plan": "basic",
+        "profiles": [{ "name": "Liisa", "displayLanguage": "fi", "subtitleLanguage": "fi" }],
+        "card": { "brand": "Visa", "last4": "1881", "expMonth": 11, "expYear": 2027 },
+        "invoicePlans": ["basic", "basic"]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "email": "oskar.lindqvist@example.com", "firstName": "Oskar", "lastName": "Lindqvist", "country": "SE", "staffRoles": [],
+      "account": {
+        "plan": "standard",
+        "profiles": [
+          { "name": "Oskar", "displayLanguage": "sv", "subtitleLanguage": null },
+          { "name": "Elsa", "displayLanguage": "sv", "subtitleLanguage": "sv" },
+          { "name": "Kids", "displayLanguage": "sv", "subtitleLanguage": "sv", "isKids": true }
+        ],
+        "card": { "brand": "Visa", "last4": "0005", "expMonth": 6, "expYear": 2030 },
+        "invoicePlans": ["standard", "standard", "standard", "standard", "standard"]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "email": "aino.makinen@example.com", "firstName": "Aino", "lastName": "Mäkinen", "country": "FI", "staffRoles": [],
+      "account": {
+        "plan": "premium",
+        "profiles": [
+          { "name": "Aino", "displayLanguage": "en", "subtitleLanguage": "en" },
+          { "name": "Ville", "displayLanguage": "fi", "subtitleLanguage": null }
+        ],
+        "card": { "brand": "Mastercard", "last4": "4444", "expMonth": 1, "expYear": 2031 },
+        "invoicePlans": ["premium"]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "email": "sofia.berg@example.com", "firstName": "Sofia", "lastName": "Berg", "country": "SE", "staffRoles": [],
+      "account": {
+        "plan": "basic",
+        "profiles": [{ "name": "Sofia", "displayLanguage": "sv", "subtitleLanguage": "sv" }],
+        "card": { "brand": "Amex", "last4": "0005", "expMonth": 9, "expYear": 2028 },
+        "invoicePlans": ["standard", "basic", "basic"]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "email": "juha.nieminen@example.com", "firstName": "Juha", "lastName": "Nieminen", "country": "FI", "staffRoles": [],
+      "account": {
+        "plan": "standard",
+        "status": "cancelled",
+        "profiles": [
+          { "name": "Juha", "displayLanguage": "fi", "subtitleLanguage": null },
+          { "name": "Sari", "displayLanguage": "fi", "subtitleLanguage": "fi" }
+        ],
+        "card": { "brand": "Visa", "last4": "1111", "expMonth": 4, "expYear": 2027 },
+        "invoicePlans": ["standard", "standard", "standard"]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "email": "maja.nilsson@example.com", "firstName": "Maja", "lastName": "Nilsson", "country": "SE", "staffRoles": [],
+      "account": {
+        "plan": "standard",
+        "profiles": [
+          { "name": "Maja", "displayLanguage": "sv", "subtitleLanguage": "sv" },
+          { "name": "Hugo", "displayLanguage": "sv", "subtitleLanguage": null }
+        ],
+        "card": { "brand": "Mastercard", "last4": "8210", "expMonth": 12, "expYear": 2029 },
+        "invoicePlans": ["basic", "standard"]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "email": "kimmo.content@nordflix.example", "firstName": "Kimmo", "lastName": "Laine", "country": "FI", "staffRoles": ["content_manager"]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "email": "sanna.support@nordflix.example", "firstName": "Sanna", "lastName": "Heikkinen", "country": "FI", "staffRoles": ["support_agent"]
+    }
+  ]
+}

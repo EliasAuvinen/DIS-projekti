@@ -1,0 +1,376 @@
+{
+  "realm": "nordflix",
+  "displayName": "Nordflix",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "rememberMe": true,
+  "resetPasswordAllowed": false,
+  "verifyEmail": false,
+  "accessTokenLifespan": 900,
+  "ssoSessionIdleTimeout": 3600,
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "en",
+    "fi",
+    "sv"
+  ],
+  "defaultLocale": "en",
+  "roles": {
+    "realm": [
+      {
+        "name": "account_owner",
+        "description": "Pays for the account; manages profiles and subscription"
+      },
+      {
+        "name": "profile_user",
+        "description": "Watches content under one of the account's profiles"
+      },
+      {
+        "name": "content_manager",
+        "description": "Staff: uploads content and edits the catalogue"
+      },
+      {
+        "name": "support_agent",
+        "description": "Staff: helps customers, limited read access"
+      },
+      {
+        "name": "offline_access",
+        "description": "${role_offline-access}"
+      },
+      {
+        "name": "uma_authorization",
+        "description": "${role_uma_authorization}"
+      },
+      {
+        "name": "default-roles-nordflix",
+        "description": "${role_default-roles}",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "offline_access",
+            "uma_authorization",
+            "account_owner",
+            "profile_user"
+          ]
+        }
+      }
+    ]
+  },
+  "defaultRole": {
+    "name": "default-roles-nordflix"
+  },
+  "clients": [
+    {
+      "clientId": "nordflix-web",
+      "name": "Nordflix web app",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "${NORDFLIX_WEB_URL}",
+      "baseUrl": "/",
+      "redirectUris": [
+        "${NORDFLIX_WEB_URL}/*",
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "protocolMappers": [
+        {
+          "name": "country",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "country",
+            "claim.name": "country",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "nordflix-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "nordflix-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "username": "anna.virtanen@example.com",
+      "email": "anna.virtanen@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Anna",
+      "lastName": "Virtanen",
+      "attributes": {
+        "country": [
+          "FI"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Nordflix123!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-nordflix"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "username": "erik.andersson@example.com",
+      "email": "erik.andersson@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Erik",
+      "lastName": "Andersson",
+      "attributes": {
+        "country": [
+          "SE"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Nordflix123!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-nordflix"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "username": "liisa.korhonen@example.com",
+      "email": "liisa.korhonen@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Liisa",
+      "lastName": "Korhonen",
+      "attributes": {
+        "country": [
+          "FI"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Nordflix123!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-nordflix"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "username": "oskar.lindqvist@example.com",
+      "email": "oskar.lindqvist@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Oskar",
+      "lastName": "Lindqvist",
+      "attributes": {
+        "country": [
+          "SE"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Nordflix123!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-nordflix"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "username": "aino.makinen@example.com",
+      "email": "aino.makinen@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Aino",
+      "lastName": "Mäkinen",
+      "attributes": {
+        "country": [
+          "FI"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Nordflix123!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-nordflix"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "username": "sofia.berg@example.com",
+      "email": "sofia.berg@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Sofia",
+      "lastName": "Berg",
+      "attributes": {
+        "country": [
+          "SE"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Nordflix123!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-nordflix"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "username": "juha.nieminen@example.com",
+      "email": "juha.nieminen@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Juha",
+      "lastName": "Nieminen",
+      "attributes": {
+        "country": [
+          "FI"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Nordflix123!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-nordflix"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "username": "maja.nilsson@example.com",
+      "email": "maja.nilsson@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Maja",
+      "lastName": "Nilsson",
+      "attributes": {
+        "country": [
+          "SE"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Nordflix123!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-nordflix"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "username": "kimmo.content@nordflix.example",
+      "email": "kimmo.content@nordflix.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Kimmo",
+      "lastName": "Laine",
+      "attributes": {
+        "country": [
+          "FI"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Nordflix123!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "content_manager"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "username": "sanna.support@nordflix.example",
+      "email": "sanna.support@nordflix.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Sanna",
+      "lastName": "Heikkinen",
+      "attributes": {
+        "country": [
+          "FI"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Nordflix123!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "support_agent"
+      ]
+    }
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\": [{\"name\": \"username\", \"displayName\": \"${username}\", \"validations\": {\"length\": {\"min\": 3, \"max\": 255}, \"username-prohibited-characters\": {}, \"up-username-not-idn-homograph\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"email\", \"displayName\": \"${email}\", \"validations\": {\"email\": {}, \"length\": {\"max\": 255}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"firstName\", \"displayName\": \"${firstName}\", \"validations\": {\"length\": {\"max\": 255}, \"person-name-prohibited-characters\": {}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"lastName\", \"displayName\": \"${lastName}\", \"validations\": {\"length\": {\"max\": 255}, \"person-name-prohibited-characters\": {}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"country\", \"displayName\": \"Country\", \"validations\": {\"options\": {\"options\": [\"FI\", \"SE\"]}}, \"annotations\": {\"inputType\": \"select\", \"inputOptionLabels\": {\"FI\": \"Finland\", \"SE\": \"Sweden\"}}, \"required\": {\"roles\": [\"user\"]}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false}], \"groups\": [{\"name\": \"user-metadata\", \"displayHeader\": \"User metadata\", \"displayDescription\": \"Attributes, which refer to user metadata\"}]}"
+          ]
+        }
+      }
+    ]
+  }
+}
